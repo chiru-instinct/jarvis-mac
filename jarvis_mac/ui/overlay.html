@@ -23,13 +23,13 @@ button:hover{background:rgba(255,255,255,.2)}button.x{padding:2px 8px}
 </style></head><body>
 <div id="box">
  <div id="top"><div id="orb" class="idle"></div><div id="label">Ready</div>
-  <button id="live" title="Continuous conversation">Live</button><button id="talk" title="Talk">🎤</button><button class="x" id="x">✕</button></div>
+  <button id="live" title="Continuous conversation">Live</button><button id="talk" title="Talk">🎤</button><button class="x" id="gear" title="Settings">⚙</button><button class="x" id="x">✕</button></div>
  <div id="you" class="bubble" hidden></div><div id="jv" class="bubble jarvis" hidden></div>
  <div id="steps"></div>
  <div id="confirm" hidden><b id="ct"></b><div class="d" id="cd"></div><button class="yes" id="yes">Yes, do it</button> <button class="no" id="no">No</button></div>
  <div id="err" hidden></div>
  <div id="ask"><input id="in" placeholder="Type to Jarvis…"></div>
- <div id="hint">Hold ⌃ ⌥ Space to talk</div>
+ <div id="hint">Hold ⌃ ⌥ Space to talk · ⌃ ⌥ , for Settings</div>
 </div>
 <script>
 const T=new URLSearchParams(location.search).get('t');const $=i=>document.getElementById(i);
@@ -51,6 +51,7 @@ async function tick(){
 }
 setInterval(tick,250);tick();
 $('x').onclick=()=>{api('/control',{do:'stop'});api('/control',{do:'close'})};
+$('gear').onclick=()=>api('/control',{do:'settings'});
 $('talk').onclick=()=>api('/control',{do:'talk'});$('live').onclick=()=>api('/control',{do:'live'});
 $('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.value.trim()){api('/say',{text:e.target.value});e.target.value=''}if(e.key==='Escape'){api('/control',{do:'stop'})}});
 </script></body></html>
