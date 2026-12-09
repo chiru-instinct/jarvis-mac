@@ -1,5 +1,6 @@
 """The brain: DeepSeek plans and calls Mac tools. Gemini Live only talks and calls do_task()."""
 import json
+import os
 import re
 import time
 import urllib.error
@@ -52,15 +53,21 @@ def ask_screen(question: str, cfg: dict) -> dict:
     key = settings.get_key("gemini")
     if not key:
         return {"error": "no Gemini key"}
+    state.update(seeing="a look")
     path = macos.screenshot_file()
     with open(path, "rb") as f:
         jpg = f.read()
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
     client = genai.Client(api_key=key)
     r = client.models.generate_content(
         model=cfg["gemini_vision_model"],
         contents=[types.Part.from_bytes(data=jpg, mime_type="image/jpeg"),
                   "Answer about this Mac screenshot. Be concrete and short. Include on-screen coordinates (in screenshot pixels, "
                   "image width " + "as given) only if asked where something is.\nQuestion: " + question])
+    state.update(seeing="")
     return {"answer": (r.text or "")[:3000]}
 
 
