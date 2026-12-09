@@ -49,7 +49,7 @@ Menu bar: Talk, Live conversation (hands-free, mic stays open), Stop everything,
 ## Safety
 
 - **Always blocked, cannot be turned off:** sudo, disk erase, shutdown or reboot, deleting your home folder, Documents, Desktop, Downloads, Library or any system folder, curl-into-a-shell, keychain dumps. This is checked on shell commands and inside AppleScript `do shell script`.
-- **Asks first:** anything that deletes, moves, overwrites, kills a process, or changes a calendar event. A card appears, Jarvis asks out loud, and you say yes or no, or click.
+- **Asks first, only for deletes:** removing files (rm, Trash), deleting a calendar event, emptying the Trash, throwing away git changes, uninstalling, and overwriting an existing file. Everything else (AppleScript, moving, calendar edits, typing, clicking) just runs. A card appears, Jarvis asks out loud, and you say yes or no, or click.
 - **Action log:** every command is written to `~/.jarvis-mac/actions.log`, blocked ones marked.
 - **No telemetry.** Voice and screen frames go to Gemini only while you talk or when you turn on vision. Task text and tool results go to DeepSeek. Nothing else leaves your Mac.
 - Screen reading goes through Gemini, because DeepSeek cannot see images.
