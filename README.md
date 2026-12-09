@@ -51,7 +51,8 @@ Menu bar: Talk, Live conversation (hands-free, mic stays open), Stop everything,
 - **Always blocked, cannot be turned off:** sudo, disk erase, shutdown or reboot, deleting your home folder, Documents, Desktop, Downloads, Library or any system folder, curl-into-a-shell, keychain dumps. This is checked on shell commands and inside AppleScript `do shell script`.
 - **Asks first, only for deletes:** removing files (rm, Trash), deleting a calendar event, emptying the Trash, throwing away git changes, uninstalling, and overwriting an existing file. Everything else (AppleScript, moving, calendar edits, typing, clicking) just runs. A card appears, Jarvis asks out loud, and you say yes or no, or click.
 - **Action log:** every command is written to `~/.jarvis-mac/actions.log`, blocked ones marked.
-- **No telemetry.** Voice and screen frames go to Gemini only while you talk or when you turn on vision. Task text and tool results go to DeepSeek. Nothing else leaves your Mac.
+- **Screen privacy:** the screen is never captured in the background. One frame (a downscaled JPEG, longest side 1600 pixels) is sent to Gemini only when you ask something about your screen. Continuous watching (1 frame per second, 1280 pixels) is off by default and needs the **Allow continuous screen watching** switch in Settings > Safety. While anything is captured, the Jarvis card shows a 👁 line. Stop everything, the ✕ button and ending the session turn watching off. Screenshots are deleted from disk right after use.
+- **No telemetry.** Voice goes to Gemini only while you hold the shortcut or Live conversation is on. Task text and tool results go to DeepSeek. Nothing else leaves your Mac.
 - Screen reading goes through Gemini, because DeepSeek cannot see images.
 
 ## How it works
