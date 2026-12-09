@@ -1,0 +1,115 @@
+"""Settings on disk (~/.jarvis-mac/settings.json). API keys live in the macOS Keychain, never in the file."""
+import json
+import os
+import threading
+
+DIR = os.path.join(os.path.expanduser("~"), ".jarvis-mac")
+FILE = os.path.join(DIR, "settings.json")
+ACTION_LOG = os.path.join(DIR, "actions.log")
+ROUTINES = os.path.join(DIR, "routines.json")
+SHORTCUTS = os.path.join(DIR, "shortcuts.json")
+SERVICE = "jarvis-mac"
+
+DEFAULTS = {
+    "gemini_model": "gemini-4-live",
+    "gemini_vision_model": "gemini-2.5-flash",
+    "voice": "Kore",
+    "deepseek_model": "deepseek-chat",
+    "deepseek_base": "https://api.deepseek.com",
+    "shortcut_mode": "hold",       # hold | toggle
+    "ask_before_destructive": True,
+    "learn_shortcuts": True,
+    "show_overlay": True,
+    "overlay_corner": "top-left",
+    "headphones": "auto",          # auto | yes | no
+    "user_name": "",
+}
+_lock = threading.Lock()
+
+
+def load() -> dict:
+    data = dict(DEFAULTS)
+    try:
+        with open(FILE) as f:
+            data.update(json.load(f))
+    except Exception:
+        pass
+    return data
+
+
+def save(patch: dict):
+    with _lock:
+        data = load()
+        for k, v in patch.items():
+            if k in DEFAULTS:
+                data[k] = v
+        os.makedirs(DIR, exist_ok=True)
+        with open(FILE, "w") as f:
+            json.dump(data, f, indent=2)
+        os.chmod(FILE, 0o600)
+
+
+def _keyring():
+    import keyring
+    return keyring
+
+
+def get_key(name: str) -> str:
+    env = {"gemini": "GEMINI_API_KEY", "deepseek": "DEEPSEEK_API_KEY"}[name]
+    if os.environ.get(env):
+        return os.environ[env]
+    if name == "gemini" and os.environ.get("GOOGLE_API_KEY"):
+        return os.environ["GOOGLE_API_KEY"]
+    try:
+        return _keyring().get_password(SERVICE, name) or ""
+    except Exception:
+        return ""
+
+
+def set_key(name: str, value: str):
+    value = value.strip()
+    if value:
+        _keyring().set_password(SERVICE, name, value)
+    else:
+        try:
+            _keyring().delete_password(SERVICE, name)
+        except Exception:
+            pass
+
+
+def log_action(kind: str, detail: str, outcome: str = ""):
+    import time
+    try:
+        os.makedirs(DIR, exist_ok=True)
+        with open(ACTION_LOG, "a") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}\t{kind}\t{outcome}\t{detail[:600]}\n")
+    except Exception:
+        pass
+
+
+def read_log(n: int = 80) -> list:
+    try:
+        with open(ACTION_LOG) as f:
+            lines = f.readlines()[-n:]
+    except Exception:
+        return []
+    out = []
+    for ln in lines:
+        p = ln.rstrip("\n").split("\t", 3)
+        if len(p) == 4:
+            out.append({"time": p[0], "kind": p[1], "outcome": p[2], "detail": p[3]})
+    return out[::-1]
+
+
+def read_json(path: str, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def write_json(path: str, data):
+    os.makedirs(DIR, exist_ok=True)
+    with open(path, "w") as f:
+        json.dump(data, f, indent=2)
