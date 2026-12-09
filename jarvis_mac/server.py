@@ -100,6 +100,8 @@ class Server:
                         e.set_live(not state.get()["live"])
                     elif d == "stop":
                         e.stop()
+                    elif d == "settings":
+                        getattr(e, "open_settings", lambda: None)()
                     elif d == "close":
                         windows.hide_overlay()
                     elif d == "open_permissions":
