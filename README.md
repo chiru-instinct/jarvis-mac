@@ -29,7 +29,7 @@ You need Python 3.10 or newer (`brew install python` if the script asks).
 1. A Settings window opens. Paste your **Gemini key** (free, aistudio.google.com/apikey) and your **DeepSeek key** (platform.deepseek.com). They are saved in the Mac Keychain, never in a file.
 2. Click through the permissions on the same page and switch Jarvis on in each: Microphone, Accessibility, Input Monitoring, Screen Recording, and Automation (macOS asks the first time an app is controlled).
    If permissions do not stick, also add the Python inside `jarvis-mac/.venv/bin/` to Accessibility and Input Monitoring, or run `bash run.sh` from Terminal and allow Terminal instead.
-3. Look for **◎** in the menu bar. Hold **⌃ ⌥ Space**, talk, let go.
+3. Look for the **◎** icon in the menu bar. If you cannot see it (a crowded menu bar or the notch can hide it), open Settings any time with **⌃ ⌥ ,** (Ctrl+Option+comma), the ⚙ button on the Jarvis card, or by opening Jarvis.app again. Hold **⌃ ⌥ Space**, talk, let go.
 
 ## Just ask
 
