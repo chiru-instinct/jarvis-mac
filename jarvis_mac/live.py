@@ -11,7 +11,7 @@ import uuid
 import numpy as np
 import sounddevice as sd
 
-from . import brain, macos, settings, state, windows
+from . import brain, draw, macos, settings, state, windows
 
 IN_RATE, OUT_RATE, CHUNK = 16000, 24000, 1024
 TAIL = 0.6
@@ -25,6 +25,7 @@ For ANYTHING to do on the Mac (open or quit apps, arrange windows, files, calend
 To see the screen, call look_at_screen; the picture then arrives and you can answer. set_vision(true) streams the screen until you turn it off; only turn it on when the user asks you to watch.
 If a tool says an action is blocked or the user said no, accept it and tell them plainly. Never try to get around a block.
 When the system tells you the user must confirm something, ask them out loud in one short question, then call answer_confirmation with their yes or no.
+To show where something is or teach a task on the screen, call do_task, for example "point at the Night Shift toggle" or "teach me how to turn on Night Shift step by step". Read each step's caption aloud briefly. When the user says next, call next_step. When they say clear or got it, call clear_drawing.
 Routines: when the user says 'when I say X do Y', call save_routine. When they say the name, call run_routine.
 Answer simple questions yourself without tools."""
 
@@ -40,6 +41,8 @@ DECLS = [
     {"name": "list_routines", "description": "List saved routines.", "parameters": {"type": "OBJECT", "properties": {}}},
     {"name": "answer_confirmation", "description": "Give the user's yes or no to a pending confirmation.",
      "parameters": {"type": "OBJECT", "properties": {"yes": {"type": "BOOLEAN"}}, "required": ["yes"]}},
+    {"name": "next_step", "description": "Go to the next step of an on-screen walkthrough when the user says next or done.", "parameters": {"type": "OBJECT", "properties": {}}},
+    {"name": "clear_drawing", "description": "Remove the drawing from the screen.", "parameters": {"type": "OBJECT", "properties": {}}},
     {"name": "stop_everything", "description": "Stop all running actions now.", "parameters": {"type": "OBJECT", "properties": {}}},
 ]
 
@@ -89,6 +92,7 @@ class Engine:
         self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self._say(text)))
 
     def stop(self):
+        draw.clear()
         self.vision = False
         state.update(seeing="")
         macos.stop_all()
@@ -467,6 +471,10 @@ class Engine:
         if name == "answer_confirmation":
             self._resolve(bool(a.get("yes")))
             return {"ok": True}
+        if name == "next_step":
+            return await loop.run_in_executor(None, draw.next_step)
+        if name == "clear_drawing":
+            return draw.clear()
         if name == "stop_everything":
             self.stop()
             return {"stopped": True}
