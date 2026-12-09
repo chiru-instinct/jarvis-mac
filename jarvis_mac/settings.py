@@ -19,6 +19,7 @@ DEFAULTS = {
     "shortcut_mode": "hold",       # hold | toggle
     "ask_before_destructive": True,
     "learn_shortcuts": True,
+    "watch_continuously": False,   # allow "watch my screen" (a frame every second until you stop it)
     "show_overlay": True,
     "overlay_corner": "top-left",
     "headphones": "auto",          # auto | yes | no
