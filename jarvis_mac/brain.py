@@ -14,7 +14,7 @@ Rules:
 - To read what is on the screen, call ask_screen with a question. You cannot see images yourself.
 - Dates are local time. Today is {today}. Use ISO times like 2026-12-10T16:30.
 - Some actions are blocked for safety (sudo, deleting system or home folders, disk tools). If a tool says blocked, stop and say so. Never try to get around it.
-- Deleting, moving or overwriting asks the user first. Use trash instead of rm.
+- Only deleting (trash, rm, delete event) and overwriting an existing file ask the user first; everything else just runs, do not ask. Use trash instead of rm.
 - Never send messages or emails unless the user clearly asked for that.
 - When done, reply with ONE short plain sentence stating what happened (this is spoken aloud). If something failed, say what failed.
 """
