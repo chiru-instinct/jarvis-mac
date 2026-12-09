@@ -1,0 +1,48 @@
+"""Shared live state the overlay and menu read."""
+import threading
+import time
+
+_lock = threading.Lock()
+S = {
+    "phase": "idle",       # idle | listening | thinking | working | speaking
+    "you": "",
+    "jarvis": "",
+    "steps": [],           # [{text, status}]
+    "confirm": None,       # {id, title, detail}
+    "error": "",
+    "live": False,         # continuous conversation on
+    "connected": False,
+    "level": 0.0,
+    "stamp": time.time(),
+    "needs_setup": True,
+}
+
+
+def get() -> dict:
+    with _lock:
+        return dict(S, steps=list(S["steps"]))
+
+
+def update(**kw):
+    with _lock:
+        S.update(kw)
+        S["stamp"] = time.time()
+
+
+def add_step(text: str, status: str = "run") -> int:
+    with _lock:
+        S["steps"].append({"text": text[:160], "status": status})
+        S["stamp"] = time.time()
+        return len(S["steps"]) - 1
+
+
+def set_step(i: int, status: str):
+    with _lock:
+        if 0 <= i < len(S["steps"]):
+            S["steps"][i]["status"] = status
+        S["stamp"] = time.time()
+
+
+def reset_turn():
+    with _lock:
+        S.update(you="", jarvis="", steps=[], error="", stamp=time.time())
