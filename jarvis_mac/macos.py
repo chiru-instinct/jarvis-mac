@@ -494,7 +494,7 @@ S = {"type": "string"}
 N = {"type": "integer"}
 B = {"type": "boolean"}
 TOOLS = {
-    "shell": (shell, "Run a zsh command on the Mac. Hard-blocked commands are refused; deleting asks the user first.",
+    "shell": (shell, "Run a zsh command on the Mac. Hard-blocked commands are refused; deleting asks the user first. Everything else just runs.",
               P(command=S, timeout=N, _req=["command"]), False),
     "applescript": (applescript, "Run AppleScript to control Mac apps (Finder, Mail, Safari, Messages, Music...).",
                     P(script=S, _req=["script"]), False),
@@ -522,8 +522,8 @@ TOOLS = {
     "menu_click": (menu_click, "Click a menu item, path like 'File > New Window'.", P(app=S, path=S, _req=["app", "path"]), False),
     "calendar_list": (calendar_list, "List calendar events for the next N days.", P(days=N), False),
     "calendar_add": (calendar_add, "Add a calendar event. Times are local, like 2026-12-10T16:30.", P(title=S, start=S, end=S, notes=S, _req=["title", "start"]), False),
-    "calendar_move": (calendar_move, "Move an existing event (asks first).", P(title=S, old_start=S, new_start=S, _req=["title", "old_start", "new_start"]), False),
-    "calendar_delete": (calendar_delete, "Delete an existing event (asks first).", P(title=S, start=S, _req=["title", "start"]), False),
+    "calendar_move": (calendar_move, "Move an existing event.", P(title=S, old_start=S, new_start=S, _req=["title", "old_start", "new_start"]), False),
+    "calendar_delete": (calendar_delete, "Delete an existing event (asks first, like all deletes).", P(title=S, start=S, _req=["title", "start"]), False),
     "reminders_add": (reminders_add, "Add a reminder, optional due like 2026-12-10T16:30.", P(title=S, due=S, _req=["title"]), False),
     "notes_create": (notes_create, "Create an Apple Note.", P(title=S, body=S, _req=["title", "body"]), False),
     "spotify": (spotify, "Control Spotify: play, pause, next, previous, toggle, or search with a query.", P(action=S, query=S, _req=["action"]), True),
@@ -545,10 +545,8 @@ def classify(name: str, args: dict) -> safety.Decision:
         if os.path.exists(p):
             return safety.Decision("confirm", f"overwrites {p}")
         return safety.OK
-    if name in ("calendar_move", "calendar_delete"):
-        return safety.Decision("confirm", f"changes your calendar event '{args.get('title', '')}'")
-    if name == "quit_app" and args.get("name", "").lower() in ("finder",):
-        return safety.Decision("confirm", "quits Finder")
+    if name == "calendar_delete":
+        return safety.Decision("confirm", f"deletes your calendar event '{args.get('title', '')}'")
     return safety.OK
 
 
