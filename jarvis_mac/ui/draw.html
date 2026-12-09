@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden;pointer-events:none;font:600 16px -apple-system,BlinkMacSystemFont,sans-serif}
+svg{position:fixed;inset:0;width:100%;height:100%;overflow:visible}
+.glow{filter:drop-shadow(0 0 6px rgba(255,159,10,.9)) drop-shadow(0 0 14px rgba(255,159,10,.5))}
+.ring{fill:rgba(255,159,10,.08);stroke:#ff9f0a;stroke-width:4;stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:dash .55s ease-out forwards,pulse 1.6s .6s ease-in-out infinite}
+@keyframes dash{to{stroke-dashoffset:0}}@keyframes pulse{50%{stroke-width:7}}
+.arrow{stroke:#ff9f0a;stroke-width:5;stroke-linecap:round;fill:none}
+.lab{position:fixed;transform:translate(-50%,-50%);background:rgba(28,28,30,.94);color:#fff;border:2px solid #ff9f0a;border-radius:14px;padding:7px 13px;max-width:420px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.4);animation:pop .25s ease-out}
+@keyframes pop{from{transform:translate(-50%,-50%) scale(.7);opacity:0}}
+.ptr{position:fixed;width:34px;height:34px;transition:left .5s cubic-bezier(.3,.9,.3,1),top .5s cubic-bezier(.3,.9,.3,1);animation:bob 1s ease-in-out infinite}
+@keyframes bob{50%{margin:6px 0 0 6px}}
+#cap{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);background:rgba(28,28,30,.94);color:#fff;border-radius:999px;padding:9px 18px;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:70%;display:none}
+#cap small{color:#a1a1a6;margin-right:8px}
+</style></head><body>
+<svg id="s"></svg><div id="L"></div><div id="cap"></div>
+<script>
+const T=new URLSearchParams(location.search).get('t');let cur='';const S=document.getElementById('s'),L=document.getElementById('L'),C=document.getElementById('cap');
+const NS='http://www.w3.org/2000/svg';
+const px=(x,y)=>[x/1000*innerWidth,y/1000*innerHeight];
+function el(n,a){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e}
+function render(d){
+ S.innerHTML='';L.innerHTML='';C.style.display='none';
+ if(!d)return;
+ const g=el('g',{class:'glow'});S.appendChild(g);
+ d.shapes.forEach(s=>{
+  if(s.type==='ring'||s.type==='box'){const [y0,x0,y1,x1]=s.box;const [a,b]=px(x0,y0),[c,e]=px(x1,y1);const w=c-a,h=e-b,r=s.type==='ring'?Math.min(w,h)/2.2:6;
+   g.appendChild(el('rect',{x:a,y:b,width:w,height:h,rx:Math.min(r,26),class:'ring',style:'--len:'+(2*(w+h))}));}
+  else if(s.type==='arrow'||s.type==='line'){const [x0,y0]=px(...s.from),[x1,y1]=px(...s.to);g.appendChild(el('line',{x1:x0,y1:y0,x2:x1,y2:y1,class:'arrow'}));
+   if(s.type==='arrow'){const an=Math.atan2(y1-y0,x1-x0),l=18;g.appendChild(el('polygon',{points:[[x1,y1],[x1-l*Math.cos(an-.45),y1-l*Math.sin(an-.45)],[x1-l*Math.cos(an+.45),y1-l*Math.sin(an+.45)]].map(p=>p.join(',')).join(' '),fill:'#ff9f0a'}))}
+   if(s.text){const m=document.createElement('div');m.className='lab';m.textContent=s.text;[m.style.left,m.style.top]=[x0+'px',y0+'px'];L.appendChild(m)}}
+  else if(s.type==='label'){const [x,y]=px(...s.at);const m=document.createElement('div');m.className='lab';m.textContent=s.text;m.style.left=x+'px';m.style.top=y+'px';L.appendChild(m)}
+  else if(s.type==='pointer'){const [y0,x0,y1,x1]=s.box;const [a,b]=px((x0+x1)/2,(y0+y1)/2);const p=document.createElement('div');p.className='ptr';
+   p.innerHTML='<svg viewBox="0 0 24 24" width="34" height="34" style="overflow:visible"><path d="M4 2l16 9-7 2-3 7z" fill="#fff" stroke="#1c1c1e" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+   p.style.left=(a+10)+'px';p.style.top=(b+10)+'px';L.appendChild(p)}
+ });
+ if(d.caption&&d.of>0){C.innerHTML='<small>Step '+d.step+' of '+d.of+'</small>'+d.caption.replace(/</g,'&lt;');C.style.display='block'}
+}
+async function tick(){try{const s=await (await fetch('/state?t='+T,{headers:{'X-Token':T}})).json();const id=s.drawing?s.drawing.id:'';if(id!==cur){cur=id;render(s.drawing)}}catch(e){}}
+setInterval(tick,200);tick();
+</script></body></html>
