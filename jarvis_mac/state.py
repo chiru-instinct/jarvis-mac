@@ -15,6 +15,7 @@ S = {
     "level": 0.0,
     "stamp": time.time(),
     "needs_setup": True,
+    "drawing": None,       # {id, shapes, caption, step, of}
     "seeing": "",          # "" | "a look" | "watching"
 }
 
