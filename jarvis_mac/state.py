@@ -15,6 +15,7 @@ S = {
     "level": 0.0,
     "stamp": time.time(),
     "needs_setup": True,
+    "seeing": "",          # "" | "a look" | "watching"
 }
 
 
