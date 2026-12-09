@@ -40,6 +40,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <div class="row"><div><b>Vision model</b><span>Used when the brain asks about your screen</span></div><input type="text" id="gemini_vision_model"></div>
 <div class="row"><div><b>DeepSeek model</b><span>deepseek-chat is the fast default</span></div><input type="text" id="deepseek_model"></div></div></section>
 <section id="safety" hidden><h2>Safety</h2><p class="note">Always blocked, cannot be turned off: sudo, disk erase, shutdown or reboot, deleting your home folder, Documents, Desktop, Downloads, Library or any system folder, piping the internet into a shell, keychain dumps. No telemetry: nothing is sent anywhere except your voice and screen frames to Gemini and task text to DeepSeek.</p><div class="card">
+<div class="row"><div><b>Allow continuous screen watching</b><span>Off by default. When off, Jarvis only looks at your screen for one frame when you ask a question about it. When on, “watch my screen” streams a frame to Gemini every second until you say stop.</span></div><label class="sw"><input type="checkbox" id="watch_continuously"><i></i></label></div>
 <div class="row"><div><b>Ask before deleting</b><span>Only for deletes and overwriting a file. Shows a card and asks out loud. Say yes or no, or click.</span></div><label class="sw"><input type="checkbox" id="ask_before_destructive"><i></i></label></div></div></section>
 <section id="learned" hidden><h2>Routines and learned shortcuts</h2><div class="card"><div class="row"><div><b>Routines</b><span>Say “when I say focus mode, close Slack and open my notes”. Then just say focus mode.</span></div></div><table id="rt"></table></div>
 <div class="card"><div class="row"><div><b>Learned shortcuts</b><span id="lc"></span></div><button class="g" id="fg">Forget all</button></div></div></section>
@@ -49,7 +50,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <script>
 const T=new URLSearchParams(location.search).get('t');const $=i=>document.getElementById(i);
 const api=(p,b)=>fetch(p+'?t='+T,b?{method:'POST',headers:{'X-Token':T},body:JSON.stringify(b)}:{headers:{'X-Token':T}}).then(r=>r.json());
-const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive'];
+const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously'];
 function go(p){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==p);document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));if(p==='log')loadLog();if(p==='learned')load()}
 document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>go(a.dataset.p));
 const pill=(el,ok)=>{el.className='pill '+(ok?'ok':'no');el.textContent=ok?'saved':'missing'};
