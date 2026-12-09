@@ -89,6 +89,8 @@ class Engine:
         self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self._say(text)))
 
     def stop(self):
+        self.vision = False
+        state.update(seeing="")
         macos.stop_all()
         self._resolve(False)
         self.loop.call_soon_threadsafe(self._flush_audio)
@@ -208,7 +210,8 @@ class Engine:
             state.update(error=("Voice connection failed: " + msg[:200]), phase="idle")
         finally:
             self.session = None
-            state.update(connected=False)
+            self.vision = False
+            state.update(connected=False, seeing="")
             self.ready.clear()
             self._stop_mic()
             try:
@@ -435,12 +438,19 @@ class Engine:
             return {"result": r.get("said", ""), "error": r.get("error", False)}
         if name == "look_at_screen":
             from google.genai import types
+            state.update(seeing="a look")
             jpg = await loop.run_in_executor(None, self._grab, 1600)
             await self.session.send_realtime_input(video=types.Blob(data=jpg, mime_type="image/jpeg"))
+            if not self.vision:
+                threading.Timer(4.0, lambda: None if self.vision else state.update(seeing="")).start()
             return {"status": "Screen frame sent. Describe or answer from it now."}
         if name == "set_vision":
-            self.vision = bool(a.get("on"))
-            return {"vision": "on, a frame arrives about every second" if self.vision else "off"}
+            want = bool(a.get("on"))
+            if want and not cfg.get("watch_continuously"):
+                return {"error": "Continuous screen watching is switched off in Jarvis Settings. Use look_at_screen for a single look, or tell the user they can turn on watching in Settings > Safety."}
+            self.vision = want
+            state.update(seeing="watching" if want else "")
+            return {"vision": "on, a frame arrives about every second" if want else "off"}
         if name == "save_routine":
             steps = a.get("steps") or []
             if steps:
