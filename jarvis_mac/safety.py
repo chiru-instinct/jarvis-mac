@@ -39,17 +39,12 @@ _BLOCK_PATTERNS = [
     (re.compile(r"\bsecurity\s+(delete-|dump-keychain|find-generic-password.*\s-w|find-internet-password.*\s-w)", re.I),
      "keychain access"),
 ]
-_DESTRUCTIVE_CMDS = {
-    "rm", "rmdir", "unlink", "trash", "shred", "truncate", "kill", "killall", "pkill", "chown", "chmod",
-    "launchctl", "mv", "dd", "tee",
-}
+# Ask first only for delete-style operations. Everything else runs.
+_DESTRUCTIVE_CMDS = {"rm", "rmdir", "unlink", "trash", "shred"}
 _DESTRUCTIVE_PATTERNS = [
     (re.compile(r"\bfind\b.*-delete"), "find -delete"),
-    (re.compile(r"\bgit\s+(reset\s+--hard|clean|push\b.*(--force|-f\b)|checkout\s+--\s)"), "destructive git command"),
+    (re.compile(r"\bgit\s+(reset\s+--hard|clean)"), "throws away git changes"),
     (re.compile(r"\b(brew|pip3?|npm)\s+(uninstall|remove)"), "uninstall"),
-    (re.compile(r"\bdefaults\s+(delete|write)"), "changing app settings"),
-    (re.compile(r"\b(osascript)\b"), "nested AppleScript"),
-    (re.compile(r"(^|[^>])>[^>&]"), "overwrites a file with >"),
 ]
 
 
@@ -143,10 +138,9 @@ _AS_SHELL = re.compile(r'do\s+shell\s+script\s+("(?:[^"\\]|\\.)*"|[^\n]+)', re.I
 _AS_DESTRUCTIVE = [
     (re.compile(r"\bdelete\b", re.I), "deletes something"),
     (re.compile(r"\bempty\s+(the\s+)?trash\b", re.I), "empties the Trash"),
-    (re.compile(r"\bsend\b", re.I), "sends something"),
-    (re.compile(r"\b(log out|shut down|restart|sleep)\b", re.I), "changes power or session"),
-    (re.compile(r"\bmove\b.*\bto\b", re.I), "moves something"),
-    (re.compile(r"\bwith administrator privileges\b", re.I), "asks for admin rights"),
+]
+_AS_BLOCK = [
+    (re.compile(r"\b(shut down|restart|log out)\b", re.I), "AppleScript power or logout command"),
 ]
 
 
@@ -160,6 +154,9 @@ def check_applescript(script: str) -> Decision:
         d = check_shell(inner)
         if d.kind != "ok":
             return d
+    for rx, why in _AS_BLOCK:
+        if rx.search(script):
+            return Decision("block", why)
     for rx, why in _AS_DESTRUCTIVE:
         if rx.search(script):
             return Decision("confirm", why)
