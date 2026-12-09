@@ -7,7 +7,7 @@ import threading
 import rumps
 from pynput import keyboard
 
-from . import settings, state, windows
+from . import draw, settings, state, windows
 from .live import Engine
 from .server import Server
 
@@ -82,6 +82,7 @@ class JarvisApp(rumps.App):
         self.server = Server(self.engine)
         self.engine.overlay_url = self.server.page("overlay.html")
         self.engine.open_settings = self.open_settings_threadsafe
+        draw.URL = self.server.page("draw.html")
         self.status = rumps.MenuItem("Ready")
         self.talk = rumps.MenuItem("Talk (hold ⌃⌥Space)", callback=lambda _: self.engine.toggle())
         self.live = rumps.MenuItem("Live conversation", callback=self.toggle_live)
