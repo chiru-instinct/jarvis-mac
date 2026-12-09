@@ -32,6 +32,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <div class="row"><div><b>Your name</b><span>Jarvis uses it when it talks to you</span></div><input type="text" id="user_name"></div>
 <div class="row"><div><b>Shortcut behavior</b><span>⌃⌥Space. Hold to talk, or press once to start and once to stop</span></div><select id="shortcut_mode"><option value="hold">Hold to talk</option><option value="toggle">Press to toggle</option></select></div>
 <div class="row"><div><b>Show the Jarvis box</b><span>The small card with your words, the steps and answers</span></div><label class="sw"><input type="checkbox" id="show_overlay"><i></i></label></div>
+<div class="row"><div><b>Draw on screen</b><span>Jarvis can circle and point at things on your screen and walk you through steps. Needs Screen Recording.</span></div><label class="sw"><input type="checkbox" id="draw_on_screen"><i></i></label></div>
 <div class="row"><div><b>Learn shortcuts</b><span>Repeat asks like “Spotify left, Chrome right” then run with no AI</span></div><label class="sw"><input type="checkbox" id="learn_shortcuts"><i></i></label></div></div></section>
 <section id="voice" hidden><h2>Voice</h2><div class="card">
 <div class="row"><div><b>Voice</b><span>Gemini Live voice</span></div><select id="voice"><option>Kore</option><option>Puck</option><option>Charon</option><option>Fenrir</option><option>Aoede</option><option>Leda</option><option>Orus</option><option>Zephyr</option></select></div>
@@ -50,7 +51,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <script>
 const T=new URLSearchParams(location.search).get('t');const $=i=>document.getElementById(i);
 const api=(p,b)=>fetch(p+'?t='+T,b?{method:'POST',headers:{'X-Token':T},body:JSON.stringify(b)}:{headers:{'X-Token':T}}).then(r=>r.json());
-const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously'];
+const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','draw_on_screen'];
 function go(p){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==p);document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));if(p==='log')loadLog();if(p==='learned')load()}
 document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>go(a.dataset.p));
 const pill=(el,ok)=>{el.className='pill '+(ok?'ok':'no');el.textContent=ok?'saved':'missing'};
