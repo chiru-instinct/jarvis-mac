@@ -166,6 +166,50 @@ end tell'''
     return {"arranged": done, "errors": errors}
 
 
+def finder_context():
+    """Where the user is in Finder right now: front window folder and selection."""
+    script = r'''
+tell application "System Events" to set frontApp to name of first application process whose frontmost is true
+tell application "Finder"
+  set out to "FRONT_APP=" & frontApp & linefeed
+  if (count of Finder windows) > 0 then
+    try
+      set t to (target of front Finder window) as alias
+      set out to out & "FOLDER=" & POSIX path of t & linefeed
+    on error
+      set out to out & "FOLDER=" & linefeed
+    end try
+    try
+      repeat with i in (selection as alias list)
+        set out to out & "SEL=" & POSIX path of i & linefeed
+      end repeat
+    end try
+  else
+    set out to out & "NOWINDOW=1" & linefeed
+  end if
+end tell
+return out
+'''
+    raw = osa(script, timeout=15)
+    info = {"folder": "", "selection": [], "finder_window_open": True, "front_app": ""}
+    for ln in raw.splitlines():
+        k, _, v = ln.partition("=")
+        if k == "FRONT_APP":
+            info["front_app"] = v
+        elif k == "FOLDER":
+            info["folder"] = v
+        elif k == "SEL":
+            info["selection"].append(v)
+        elif k == "NOWINDOW":
+            info["finder_window_open"] = False
+    info["selection"] = info["selection"][:20]
+    if info["finder_window_open"] and not info["folder"]:
+        info["note"] = "Front Finder window has no folder path (e.g. Recents or AirDrop). Use ask_screen to see where the user is."
+    if not info["finder_window_open"]:
+        info["note"] = "No Finder window is open. Use ask_screen to look at the screen, or the Desktop if the user means the desktop."
+    return info
+
+
 def search_files(query: str, folder: str = ""):
     args = ["mdfind"] + (["-onlyin", os.path.expanduser(folder)] if folder else []) + [query]
     code, out, err = _run(args, timeout=25)
@@ -506,6 +550,8 @@ TOOLS = {
                         "maximize, center, top-left, top-right, bottom-left, bottom-right, left-third, middle-third, right-third, "
                         "left-two-thirds, right-two-thirds. display 1 is the main screen.",
                         P(layout={"type": "array", "items": P(app=S, position=S, display=N, _req=["app", "position"])}, _req=["layout"]), True),
+    "finder_context": (finder_context, "ALWAYS call this first for any Finder or file or folder task. Returns the folder of the front Finder window, "
+                       "the selected items and the front app. Work in that folder (cd into it for shell commands, use full paths).", P(), False),
     "search_files": (search_files, "Find files by name or content with Spotlight.", P(query=S, folder=S, _req=["query"]), False),
     "read_file": (read_file, "Read a text file.", P(path=S, _req=["path"]), False),
     "write_file": (write_file, "Write a text file (asks first if it already exists).", P(path=S, content=S, _req=["path", "content"]), False),
