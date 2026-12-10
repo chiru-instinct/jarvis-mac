@@ -14,7 +14,9 @@ from . import settings, state
 
 RATE = 16000
 FRAME = 1280            # 80 ms, what the model wants
-THRESHOLD = 0.5
+THRESHOLD = 0.3         # default; Settings > Hands-free sensitivity changes it
+LOG_SCORE = 0.15      # log near-misses to the Action log so tuning is possible
+SILENT_SECS = 4.0     # all-zero audio this long means the mic is blocked
 MODEL = "hey_jarvis"
 SPEECH = 0.05           # state level (0-1) that counts as talking
 QUIET = 0.025
@@ -36,6 +38,16 @@ def make_model():
     ensure_model()
     from openwakeword.model import Model
     return Model(wakeword_models=[MODEL], inference_framework="onnx")
+
+
+def threshold() -> float:
+    """Detection threshold from the sensitivity setting (0.1 to 0.95; higher sensitivity = lower threshold)."""
+    try:
+        sens = float(settings.load().get("hotword_sensitivity", 0.7))
+    except Exception:
+        sens = 0.7
+    sens = min(0.95, max(0.1, sens))
+    return round(1.0 - sens, 2)
 
 
 def score_of(pred: dict) -> float:
@@ -63,19 +75,54 @@ class Watcher:
     def stop(self):
         self.stop_ev.set()
 
+    def status(self, text: str, error: bool = False):
+        state.update(wake=text)
+        settings.log_action("hotword", text, "error" if error else "")
+        if error:
+            state.update(error="Hey Jarvis: " + text)
+            try:
+                self.engine._show()
+                self.engine._hide_later(15)
+            except Exception:
+                pass
+
     def _idle(self) -> bool:
         e = self.engine
         return state.get()["phase"] == "idle" and not e.listening and not e.live and not state.get().get("needs_setup")
 
+    def _open(self, sd):
+        """Open the mic at 16 kHz; if the device refuses, take 48 kHz and keep every 3rd sample."""
+        try:
+            st = sd.InputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=FRAME)
+            st.start()
+            return st, 1
+        except Exception as e1:
+            try:
+                st = sd.InputStream(samplerate=48000, channels=1, dtype="int16", blocksize=FRAME * 3)
+                st.start()
+                return st, 3
+            except Exception as e2:
+                raise RuntimeError(str(e1)[:80])
+
     def _loop(self):
+        self.status("starting (loading the model, first time downloads it)")
         try:
             import sounddevice as sd
             model = self.factory()
         except Exception as e:
             self.failed = True
-            state.update(error="Hey Jarvis could not start: " + str(e)[:120] + ". Turn it off in Settings, or check your internet for the one-time model download.")
+            self.status("could not start: " + type(e).__name__ + " " + str(e)[:110] + ". Check your internet for the one-time model download, then toggle it off and on.", True)
             return
-        stream = None
+        stream, dec = None, 1
+        silent_since = None
+        last_log = 0.0
+        thr = threshold()
+        n = 0
+        best = 0.0
+        rms = 0.0
+        t_report = time.monotonic()
+        t_start = time.monotonic()
+        t_dbg = 0.0
         try:
             while not self.stop_ev.is_set():
                 if not self._idle():
@@ -87,24 +134,51 @@ class Watcher:
                     continue
                 if stream is None:
                     try:
-                        stream = sd.InputStream(samplerate=RATE, channels=1, dtype="int16", blocksize=FRAME)
-                        stream.start()
+                        stream, dec = self._open(sd)
                         model.reset()
+                        silent_since = None
+                        self.status("listening for \"Hey Jarvis\"")
                     except Exception as e:
                         stream = None
-                        state.update(error="Hey Jarvis cannot use the microphone: " + str(e)[:100])
-                        time.sleep(5)
+                        self.status("cannot open the microphone: " + str(e) + ". Allow Microphone for Jarvis in System Settings > Privacy & Security > Microphone.", True)
+                        time.sleep(8)
                         continue
-                data, _ = stream.read(FRAME)
-                pred = model.predict(np.ascontiguousarray(data[:, 0]))
-                if score_of(pred) >= THRESHOLD:
+                data, _ = stream.read(FRAME * dec)
+                x = np.ascontiguousarray(data[::dec, 0])
+                if not x.any():
+                    silent_since = silent_since or time.monotonic()
+                    if time.monotonic() - silent_since > SILENT_SECS:
+                        self.status("the microphone gives only silence. Allow Microphone for Jarvis in System Settings > Privacy & Security > Microphone, then restart Jarvis.", True)
+                        silent_since = time.monotonic() + 600
+                else:
+                    silent_since = None
+                sc = score_of(model.predict(x))
+                n += 1
+                if n % 25 == 0:
+                    thr = threshold()
+                best = max(best, sc)
+                rms = max(rms, float(np.sqrt(np.mean(x.astype(np.float32) ** 2))) / 6000)
+                now = time.monotonic()
+                if sc >= LOG_SCORE and now - last_log > 2:
+                    last_log = now
+                    settings.log_action("hotword", "score %.2f (needs %.2f)" % (sc, thr), "near" if sc < thr else "heard")
+                if now - t_report >= 2.0:
+                    state.update(wake="listening (best score %.2f, needs %.2f, mic %.2f)" % (best, thr, min(rms, 1.0)))
+                    if now - t_start < 180 and now - t_dbg >= 5.0:
+                        t_dbg = now
+                        settings.log_action("hotword", "last window: best score %.2f, needs %.2f, mic level %.2f" % (best, thr, min(rms, 1.0)), "debug")
+                    t_report, best, rms = now, 0.0, 0.0
+                if sc >= thr:
+                    self.engine.press()      # open the real mic first so the query right after the phrase is not lost
                     stream.stop()
                     stream.close()
                     stream = None
-                    self.heard()
+                    self.status("heard it, listening to you")
+                    self.heard(started=True)
                     time.sleep(COOLDOWN)
         except Exception as e:
-            state.update(error="Hey Jarvis stopped: " + str(e)[:120])
+            self.failed = True
+            self.status("stopped: " + type(e).__name__ + " " + str(e)[:110], True)
         finally:
             if stream is not None:
                 try:
@@ -112,14 +186,18 @@ class Watcher:
                     stream.close()
                 except Exception:
                     pass
+            if self.stop_ev.is_set():
+                state.update(wake="")
 
-    def heard(self):
+    def heard(self, started=False):
         """Wake word heard: run one hands-free turn, ending when the user stops talking."""
         e = self.engine
-        e.press()
+        if not started:
+            e.press()
         t0 = time.monotonic()
         spoke = False
         quiet_since = None
+        peak = 0.0
         time.sleep(0.4)
         while not self.stop_ev.is_set():
             time.sleep(0.1)
@@ -127,7 +205,8 @@ class Watcher:
             lvl = state.S.get("level", 0.0)
             if lvl >= SPEECH:
                 spoke, quiet_since = True, None
-            elif lvl <= QUIET and spoke and quiet_since is None:
+                peak = max(peak, lvl)
+            elif lvl <= max(QUIET, peak * 0.25) and spoke and quiet_since is None:
                 quiet_since = now
             if spoke and quiet_since and now - quiet_since >= END_SILENCE:
                 break
