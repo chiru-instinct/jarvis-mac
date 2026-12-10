@@ -25,6 +25,10 @@ DEFAULTS = {
     "remote_port": 8765,
     "transcribe_model": "gemini-3.5-flash-lite",   # turns phone voice recordings into text (falls back to 2.5 flash-lite, 2.5 flash)
     "remote_screen": True,         # allow the phone to view the screen
+    "browser_cdp": False,         # let Jarvis drive the browser through the Chrome DevTools port (Settings > Browser)
+    "browser_app": "Brave Browser",  # Brave Browser | Google Chrome | Microsoft Edge
+    "browser_profile": "jarvis",  # jarvis = own profile folder (sign in once) | mine = your everyday profile
+    "browser_port": 9222,         # debug port, 127.0.0.1 only
     "show_overlay": True,
     "overlay_corner": "top-left",
     "headphones": "auto",          # auto | yes | no
