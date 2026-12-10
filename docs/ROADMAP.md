@@ -9,6 +9,9 @@ Menu-bar app, hold-to-talk or toggle shortcut, Gemini Live voice with barge-in, 
 - Dictation anywhere: hold fn, speak, text lands in the focused field.
 - Hotword "Jarvis" (on-device wake word).
 
+## Done outside the rounds
+- 0.4.0: Phone: iPhone chat page, live screen view, voice Shortcut recipe, Tailscale (see docs/PHONE.md).
+
 ## Round 3
 - Background agents panel with several jobs and live mini previews.
 - Watch and schedule: "tell me when the build is done", "every weekday at 8 summarize my calendar".
