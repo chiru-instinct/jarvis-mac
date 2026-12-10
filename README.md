@@ -47,6 +47,15 @@ You need Python 3.10 or newer (`brew install python` if the script asks).
 
 Menu bar: Talk, Live conversation (hands-free, mic stays open), Stop everything, Settings, Action log.
 
+## Voice and what it hears
+Hold-to-talk is the default: the microphone opens while you hold **⌃ ⌥ Space** and closes when you let go, so nothing is streamed the rest of the time. Live conversation is the mode that listens continuously, and it stays off until you turn it on.
+
+Jarvis should not hear your Mac:
+- **Echo cancellation.** It uses macOS voice processing, so sound coming out of your speakers is removed from the microphone signal. If that does not start, it falls back to the plain microphone within a few seconds and notes it in the action log.
+- **Voice gate.** Anything quieter than your sensitivity level is sent as silence, so music, videos and room noise are not heard as speech. Settings > Voice > Sensitivity: lower it if Jarvis still reacts to background sound, raise it if it misses quiet speech.
+- **Live conversation** stops sending mic frames while Jarvis is speaking, so it cannot answer itself.
+- **Headphones are still the cleanest fix**, especially with music playing. Settings > Voice > Headphones is on Detect; set it to Headphones when you are wearing them, and the mic keeps listening while Jarvis talks so you can interrupt.
+
 ## Phone (iPhone control and screen view)
 Off by default. In Settings > Phone you can let your iPhone talk to Jarvis over your own Tailscale network: a chat page you add to your Home Screen, a live view of the Mac screen, and an iOS Shortcut (Dictate Text, then the text goes to the Mac) so you can say "Jarvis" and give a voice command. Full step-by-step setup: [docs/PHONE.md](docs/PHONE.md). Needs a secret token (shown only in the Mac Settings), listens on your Tailscale address only, and applies the same safety blocks and delete confirmations. No cloud relay.
 
