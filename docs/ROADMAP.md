@@ -7,7 +7,7 @@ Menu-bar app, hold-to-talk or toggle shortcut, Gemini Live voice with barge-in, 
 - Circle or point at your screen while holding the shortcut ("what is this?").
 - Draw on screen: arrows and labels that point at where to click ("where do I turn on Night Shift?").
 - Dictation anywhere: hold fn, speak, text lands in the focused field.
-- DONE (0.3.0): Hands-free "Hey Jarvis" wake word, on-device, off by default.
+- Hotword "Jarvis" (on-device wake word).
 
 ## Round 3
 - Background agents panel with several jobs and live mini previews.
