@@ -43,7 +43,7 @@ class Server:
 
             def do_GET(self):
                 path = urlparse(self.path).path
-                if path in ("/state", "/settings", "/log") and not self._auth():
+                if path in ("/state", "/settings", "/log", "/remote") and not self._auth():
                     return self._ok({"error": "no"}, code=403)
                 if path == "/state":
                     return self._ok(state.get())
@@ -56,6 +56,9 @@ class Server:
                     return self._ok(cfg)
                 if path == "/log":
                     return self._ok(settings.read_log())
+                if path == "/remote":
+                    r = getattr(outer.engine, "remote", None)
+                    return self._ok(r.info() if r else {"enabled": False, "error": "not ready"})
                 name = "overlay.html" if path in ("/", "") else path.lstrip("/")
                 f = os.path.normpath(os.path.join(UI, name))
                 if f.startswith(UI) and os.path.isfile(f):
@@ -113,6 +116,10 @@ class Server:
                         settings.write_json(settings.ROUTINES, r)
                     elif d == "forget_shortcuts":
                         settings.write_json(settings.SHORTCUTS, {})
+                    elif d == "remote_new_token":
+                        r = getattr(e, "remote", None)
+                        if r:
+                            r.regenerate()
                     elif d == "open_log":
                         subprocess.Popen(["open", "-R", settings.ACTION_LOG])
                     return self._ok({"ok": True})
