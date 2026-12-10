@@ -1,0 +1,391 @@
+"""Remote control from your iPhone, over your private Tailscale network. Off by default.
+
+A second, separate web server (the local one used by the overlay never leaves 127.0.0.1). It binds only to your
+Tailscale address (or 127.0.0.1 when Tailscale is not running), and every API call needs the secret token from
+Settings > Phone. There is no telemetry, no cloud relay and no account: your phone talks straight to your Mac.
+Commands run through the same DeepSeek loop as everything else, so the hard blocks and the delete confirmations apply.
+"""
+import json
+import os
+import re
+import secrets
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
+from collections import deque
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from . import brain, macos, settings, state
+
+UI = os.path.join(os.path.dirname(__file__), "ui")
+MAX_BODY = 25 * 1024 * 1024
+WAIT_REPLY = 25          # seconds a phone request waits for the answer before saying "still working"
+CONFIRM_WAIT = 300
+TS_RE = re.compile(r"inet (100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+)")
+
+
+def tailscale_ip() -> str:
+    """The Mac's Tailscale IPv4 address, or '' when Tailscale is not running."""
+    try:
+        out = subprocess.run(["/sbin/ifconfig"], capture_output=True, text=True, timeout=5).stdout
+        m = TS_RE.search(out)
+        if m:
+            return m.group(1)
+    except Exception:
+        pass
+    for exe in ("/Applications/Tailscale.app/Contents/MacOS/Tailscale", "tailscale", "/opt/homebrew/bin/tailscale", "/usr/local/bin/tailscale"):
+        try:
+            out = subprocess.run([exe, "ip", "-4"], capture_output=True, text=True, timeout=5).stdout.strip().splitlines()
+            if out and out[0].startswith("100."):
+                return out[0]
+        except Exception:
+            continue
+    return ""
+
+
+def get_token() -> str:
+    try:
+        import keyring
+        return keyring.get_password(settings.SERVICE, "remote") or ""
+    except Exception:
+        return ""
+
+
+def new_token() -> str:
+    t = secrets.token_urlsafe(32)
+    import keyring
+    keyring.set_password(settings.SERVICE, "remote", t)
+    return t
+
+
+def parse_multipart(ctype: str, body: bytes):
+    """First file part of a multipart/form-data body, or None."""
+    m = re.search(r'boundary="?([^";]+)"?', ctype or "")
+    if not m:
+        return None
+    sep = b"--" + m.group(1).encode()
+    for part in body.split(sep):
+        if b"\r\n\r\n" not in part:
+            continue
+        head, _, data = part.partition(b"\r\n\r\n")
+        if b"filename=" in head or b"audio" in head.lower() or b"octet-stream" in head.lower():
+            return data[:-2] if data.endswith(b"\r\n") else data
+    return None
+
+
+def to_wav(raw: bytes) -> bytes:
+    """Convert whatever the iPhone recorded (m4a, caf, wav) to 16 kHz mono WAV with macOS afconvert."""
+    d = tempfile.mkdtemp(prefix="jarvis-voice-")
+    src, dst = os.path.join(d, "in.audio"), os.path.join(d, "out.wav")
+    try:
+        with open(src, "wb") as f:
+            f.write(raw)
+        r = subprocess.run(["/usr/bin/afconvert", "-f", "WAVE", "-d", "LEI16@16000", "-c", "1", src, dst],
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode != 0 or not os.path.exists(dst):
+            raise RuntimeError("could not read the recording: " + (r.stderr or "")[:120])
+        with open(dst, "rb") as f:
+            return f.read()
+    finally:
+        for p in (src, dst):
+            try:
+                os.unlink(p)
+            except OSError:
+                pass
+        try:
+            os.rmdir(d)
+        except OSError:
+            pass
+
+
+def transcribe(raw: bytes, cfg: dict) -> str:
+    from google import genai
+    from google.genai import types
+    key = settings.get_key("gemini")
+    if not key:
+        raise RuntimeError("no Gemini key")
+    wav = to_wav(raw)
+    client = genai.Client(api_key=key)
+    r = client.models.generate_content(
+        model=cfg["gemini_vision_model"],
+        contents=[types.Part.from_bytes(data=wav, mime_type="audio/wav"),
+                  "Transcribe this short voice command exactly. Output only the words spoken, nothing else. If there is no speech, output NOSPEECH."])
+    text = (r.text or "").strip()
+    return "" if text.upper().startswith("NOSPEECH") else text
+
+
+class Remote:
+    def __init__(self, engine):
+        self.engine = engine
+        self.httpd = None
+        self.bound = ""
+        self.error = ""
+        self.token = ""
+        self.jobs = deque(maxlen=20)
+        self.run_lock = threading.Lock()
+        self.fails = {}          # ip -> [count, blocked_until]
+        self.last_shot = 0.0
+        self.view_timer = None
+
+    # ----- lifecycle -----
+    def sync(self):
+        """Start, stop or rebind to match Settings. Called every few seconds from the app."""
+        cfg = settings.load()
+        if not cfg.get("remote_enabled"):
+            if self.httpd:
+                self.stop()
+            self.error = ""
+            return
+        mode = cfg.get("remote_bind", "tailscale")
+        host = "0.0.0.0" if mode == "lan" else (tailscale_ip() or "127.0.0.1")
+        port = int(cfg.get("remote_port") or 8765)
+        want = f"{host}:{port}"
+        if self.httpd and self.bound == want:
+            return
+        if self.httpd:
+            self.stop()
+        self.token = get_token() or new_token()
+        try:
+            self.httpd = ThreadingHTTPServer((host, port), self._handler())
+        except Exception as e:
+            self.httpd = None
+            self.error = f"cannot listen on {want}: {str(e)[:80]}"
+            return
+        self.bound = want
+        self.error = ""
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        settings.log_action("remote", "phone server on " + want, "started")
+
+    def stop(self):
+        h, self.httpd = self.httpd, None
+        self.bound = ""
+        if h:
+            try:
+                h.shutdown()
+                h.server_close()
+            except Exception:
+                pass
+            settings.log_action("remote", "phone server stopped", "stopped")
+
+    def regenerate(self):
+        self.token = new_token()
+        settings.log_action("remote", "token replaced", "ok")
+
+    def info(self) -> dict:
+        cfg = settings.load()
+        ts = tailscale_ip()
+        host = ts or "127.0.0.1"
+        if cfg.get("remote_bind") == "lan":
+            host = ts or "your-mac-ip"
+        port = int(cfg.get("remote_port") or 8765)
+        tok = get_token()
+        return {"enabled": bool(cfg.get("remote_enabled")), "running": bool(self.httpd), "bound": self.bound,
+                "tailscale_ip": ts, "error": self.error, "port": port,
+                "token": tok if cfg.get("remote_enabled") else "",
+                "page": f"http://{host}:{port}/#{tok}" if (tok and cfg.get("remote_enabled")) else "",
+                "api": f"http://{host}:{port}"}
+
+    # ----- confirmation (phone or Mac card, no voice) -----
+    def confirm(self, title: str, detail: str) -> bool:
+        e = self.engine
+        cid = uuid.uuid4().hex[:8]
+        ev = threading.Event()
+        e.pending = {"id": cid, "event": ev, "answer": False}
+        state.update(confirm={"id": cid, "title": title, "detail": detail}, phase="working")
+        try:
+            e._show()
+        except Exception:
+            pass
+        ev.wait(CONFIRM_WAIT)
+        ans = bool(e.pending and e.pending["answer"]) if ev.is_set() else False
+        e.pending = None
+        state.update(confirm=None)
+        return ans
+
+    # ----- running commands -----
+    def start_job(self, heard: str, via: str) -> dict:
+        job = {"id": uuid.uuid4().hex[:8], "heard": heard, "said": "", "status": "running", "ts": time.time(), "via": via}
+        self.jobs.appendleft(job)
+        settings.log_action("remote", heard[:300], "from phone")
+
+        def run():
+            with self.run_lock:
+                e = self.engine
+                try:
+                    state.reset_turn()
+                    state.update(you=heard, phase="working")
+                    try:
+                        e._show()
+                    except Exception:
+                        pass
+                    r = brain.run_task(heard, self.confirm, settings.load())
+                    job["said"] = r.get("said", "Done.")
+                    job["status"] = "error" if r.get("error") else "done"
+                    if r.get("calls"):
+                        e.last_calls = r["calls"]
+                except Exception as ex:
+                    job["said"] = "That failed: " + str(ex)[:160]
+                    job["status"] = "error"
+                state.update(jarvis=job["said"], phase="idle")
+                try:
+                    e._hide_later(8)
+                except Exception:
+                    pass
+        threading.Thread(target=run, daemon=True).start()
+        return job
+
+    def wait_job(self, job: dict, secs: float = WAIT_REPLY) -> dict:
+        end = time.monotonic() + secs
+        while job["status"] == "running" and time.monotonic() < end:
+            c = state.get().get("confirm")
+            if c:
+                return {"status": "needs_ok", "id": job["id"],
+                        "said": f"I need your OK to {c['title'].lower()}. Open the Jarvis page on your phone and tap Yes, or answer on the Mac."}
+            time.sleep(0.2)
+        if job["status"] == "running":
+            return {"status": "working", "id": job["id"], "said": "Still working on it. Check the Jarvis page for the result."}
+        return {"status": job["status"], "id": job["id"], "said": job["said"], "heard": job["heard"]}
+
+    def viewing(self):
+        state.update(seeing="your phone is viewing this screen")
+        if self.view_timer:
+            self.view_timer.cancel()
+        self.view_timer = threading.Timer(6.0, lambda: state.update(seeing="") if state.get().get("seeing", "").startswith("your phone") else None)
+        self.view_timer.daemon = True
+        self.view_timer.start()
+
+    # ----- http -----
+    def _handler(self):
+        outer = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, body, ctype="application/json", code=200):
+                if not isinstance(body, (bytes, bytearray)):
+                    body = json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _auth(self) -> bool:
+                ip = self.client_address[0]
+                rec = outer.fails.get(ip)
+                if rec and rec[1] > time.time():
+                    return False
+                h = self.headers.get("Authorization", "")
+                t = h[7:] if h.lower().startswith("bearer ") else self.headers.get("X-Token", "")
+                tok = outer.token
+                ok = bool(tok) and secrets.compare_digest(t.strip(), tok)
+                if not ok:
+                    rec = outer.fails.setdefault(ip, [0, 0])
+                    rec[0] += 1
+                    if rec[0] >= 8:
+                        rec[0], rec[1] = 0, time.time() + 120
+                        settings.log_action("remote", "too many wrong tokens from " + ip, "blocked 2 min")
+                else:
+                    outer.fails.pop(ip, None)
+                return ok
+
+            def do_GET(self):
+                u = urlparse(self.path)
+                if u.path in ("/", "/index.html", "/phone.html"):
+                    with open(os.path.join(UI, "phone.html"), "rb") as f:
+                        return self._send(f.read(), "text/html; charset=utf-8")
+                if not u.path.startswith("/api/"):
+                    return self._send({"error": "not found"}, code=404)
+                if not self._auth():
+                    return self._send({"error": "bad token"}, code=403)
+                if u.path == "/api/status":
+                    s = state.get()
+                    return self._send({"ok": True, "phase": s["phase"], "confirm": s["confirm"], "error": s["error"],
+                                       "screen": bool(settings.load().get("remote_screen", True)),
+                                       "jobs": list(outer.jobs)[:10], "version": _version()})
+                if u.path == "/api/screen.jpg":
+                    if not settings.load().get("remote_screen", True):
+                        return self._send({"error": "screen view is off in Jarvis Settings > Phone"}, code=403)
+                    if time.time() - outer.last_shot < 0.4:
+                        time.sleep(0.4)
+                    q = parse_qs(u.query)
+                    side = min(2000, max(400, int((q.get("w") or ["1100"])[0])))
+                    try:
+                        outer.viewing()
+                        p = macos.screenshot_file(side)
+                        outer.last_shot = time.time()
+                        with open(p, "rb") as f:
+                            data = f.read()
+                        os.unlink(p)
+                    except Exception as e:
+                        return self._send({"error": str(e)[:200]}, code=500)
+                    return self._send(data, "image/jpeg")
+                self._send({"error": "not found"}, code=404)
+
+            def do_POST(self):
+                u = urlparse(self.path)
+                if not self._auth():
+                    return self._send({"error": "bad token"}, code=403)
+                n = int(self.headers.get("Content-Length", 0) or 0)
+                if n > MAX_BODY:
+                    return self._send({"error": "too big"}, code=413)
+                raw = self.rfile.read(n) if n else b""
+                ctype = self.headers.get("Content-Type", "")
+                q = parse_qs(u.query)
+                text_out = (q.get("format") or [""])[0] == "text"
+
+                def reply(r):
+                    if text_out:
+                        return self._send((r.get("said") or "").encode(), "text/plain; charset=utf-8")
+                    return self._send(r)
+
+                if u.path == "/api/command":
+                    try:
+                        body = json.loads(raw or b"{}")
+                    except Exception:
+                        body = {}
+                    text = str(body.get("text", "")).strip()[:2000]
+                    if not text:
+                        return reply({"status": "error", "said": "I got no text."})
+                    return reply(outer.wait_job(outer.start_job(text, "text")))
+                if u.path == "/api/voice":
+                    audio = raw
+                    if "multipart" in ctype:
+                        audio = parse_multipart(ctype, raw) or b""
+                    if len(audio) < 800:
+                        return reply({"status": "error", "said": "I did not get any audio."})
+                    try:
+                        heard = transcribe(audio, settings.load())
+                    except Exception as e:
+                        return reply({"status": "error", "said": "I could not hear that: " + str(e)[:120]})
+                    if not heard:
+                        return reply({"status": "error", "said": "I did not hear anything."})
+                    r = outer.wait_job(outer.start_job(heard, "voice"))
+                    r["heard"] = heard
+                    return reply(r)
+                if u.path == "/api/confirm":
+                    try:
+                        body = json.loads(raw or b"{}")
+                    except Exception:
+                        body = {}
+                    outer.engine.answer(str(body.get("id", "")), bool(body.get("yes")))
+                    return self._send({"ok": True})
+                if u.path == "/api/stop":
+                    outer.engine.stop()
+                    return self._send({"ok": True})
+                self._send({"error": "not found"}, code=404)
+
+        return H
+
+
+def _version():
+    try:
+        from . import __version__
+        return __version__
+    except Exception:
+        return ""
