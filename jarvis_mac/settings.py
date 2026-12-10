@@ -32,6 +32,9 @@ DEFAULTS = {
     "show_overlay": True,
     "overlay_corner": "top-left",
     "headphones": "auto",          # auto | yes | no
+    "echo_cancel": "auto",        # auto = macOS echo cancellation when it starts, else the plain mic | off
+    "mic_gate": True,             # turn quiet frames into silence so music and room noise are not sent as speech
+    "mic_sensitivity": 65,        # 0 = only a clear, close voice | 100 = anything
     "user_name": "",
 }
 _lock = threading.Lock()
