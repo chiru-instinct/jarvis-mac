@@ -483,12 +483,39 @@ def spotify(action: str, query: str = ""):
     return {"spotify": a}
 
 
-def browser_js(js: str, app: str = "Google Chrome"):
+BROWSERS = ("Brave Browser", "Google Chrome", "Microsoft Edge", "Arc", "Chromium", "Vivaldi", "Opera")
+
+
+def front_browser() -> str:
+    """The browser that is in front, so Brave is used when Brave is the front app."""
+    try:
+        name = (osa('tell application "System Events" to get name of first application process whose frontmost is true') or "").strip()
+        for b in BROWSERS:
+            if name.lower() == b.lower():
+                return b
+    except Exception:
+        pass
+    try:
+        from . import settings as _st
+        b = _st.load().get("browser_app") or "Google Chrome"
+        if b in BROWSERS:
+            return b
+    except Exception:
+        pass
+    return "Google Chrome"
+
+
+def browser_js(js: str, app: str = ""):
+    """Run JavaScript in the front tab. Uses the browser debug port when it is on, AppleScript otherwise."""
+    from . import browser
+    if browser.enabled() and browser.connected():
+        return browser.browser_eval(js)
+    app = app or front_browser()
     osa_s = f'tell application {_q(app)} to return (execute (active tab of front window) javascript {_q(js)})'
     return {"result": _clip(osa(osa_s, timeout=30))}
 
 
-def page_text(app: str = "Google Chrome"):
+def page_text(app: str = ""):
     return browser_js("document.body.innerText.slice(0, 12000)", app)
 
 
@@ -573,8 +600,8 @@ TOOLS = {
     "reminders_add": (reminders_add, "Add a reminder, optional due like 2026-12-10T16:30.", P(title=S, due=S, _req=["title"]), False),
     "notes_create": (notes_create, "Create an Apple Note.", P(title=S, body=S, _req=["title", "body"]), False),
     "spotify": (spotify, "Control Spotify: play, pause, next, previous, toggle, or search with a query.", P(action=S, query=S, _req=["action"]), True),
-    "browser_js": (browser_js, "Run JavaScript in the front tab of Chrome (or another Chromium browser).", P(js=S, app=S, _req=["js"]), False),
-    "page_text": (page_text, "Read the visible text of the front browser tab.", P(app=S), False),
+    "browser_js": (browser_js, "Fallback: run JavaScript in the front tab through AppleScript. The browser_* tools are the primary way; use this only when they say the browser is not connected.", P(js=S, app=S, _req=["js"]), False),
+    "page_text": (page_text, "Fallback: read the visible text of the front browser tab through AppleScript. Prefer browser_read.", P(app=S), False),
     "calc": (calc, "Do arithmetic.", P(expr=S, _req=["expr"]), False),
 }
 
@@ -593,6 +620,12 @@ def classify(name: str, args: dict) -> safety.Decision:
         return safety.OK
     if name == "calendar_delete":
         return safety.Decision("confirm", f"deletes your calendar event '{args.get('title', '')}'")
+    if name in ("browser_click", "browser_fill"):
+        from . import browser
+        target = str(args.get("target", ""))
+        if browser.DANGER.search(target):
+            return safety.Decision("confirm", f"looks like it deletes something: {target[:60]}")
+        return safety.OK
     return safety.OK
 
 
@@ -606,6 +639,10 @@ def describe(name: str, args: dict) -> str:
         return f"{'Open' if name == 'open_app' else 'Quit'} {a.get('name')}"
     if name == "open_url":
         return "Open " + a.get("url", "")
+    if name == "browser_click":
+        return "Click " + str(a.get("target", ""))[:80]
+    if name == "browser_fill":
+        return "Type in " + str(a.get("target", ""))[:60]
     return name.replace("_", " ") + (": " + json.dumps(a)[:100] if a else "")
 
 
