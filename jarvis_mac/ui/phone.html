@@ -1,0 +1,79 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#000000">
+<title>Jarvis</title>
+<style>
+:root{--bg:#000;--card:#1c1c1e;--fg:#f5f5f7;--fg2:#98989d;--accent:#0a84ff;--ok:#30d158;--warn:#ff9f0a;--danger:#ff453a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:16px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:10px;padding:12px 16px}
+header h1{font-size:20px;margin:0;flex:1}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--fg2)}.dot.on{background:var(--ok)}.dot.bad{background:var(--danger)}
+#st{color:var(--fg2);font-size:13px}
+nav{display:flex;gap:8px;padding:0 16px 10px}
+nav button{flex:1;padding:9px;border:0;border-radius:10px;background:var(--card);color:var(--fg2);font-weight:600;font-size:15px;font-family:inherit}
+nav button.on{background:var(--accent);color:#fff}
+main{flex:1;overflow:auto;padding:0 16px 8px}
+.msg{margin:8px 0;max-width:88%;padding:10px 13px;border-radius:18px;line-height:1.35;white-space:pre-wrap;word-wrap:break-word}
+.me{margin-left:auto;background:var(--accent);color:#fff;border-bottom-right-radius:5px}
+.jv{background:var(--card);border-bottom-left-radius:5px}.jv.err{color:var(--danger)}.jv.wait{color:var(--fg2)}
+#confirm{display:none;margin:8px 16px;padding:14px;border-radius:16px;background:#3a2a00;border:1px solid var(--warn)}
+#confirm b{display:block;margin-bottom:4px}#confirm span{color:var(--fg2);font-size:14px;word-break:break-all}
+#confirm .btns{display:flex;gap:10px;margin-top:12px}
+#confirm button{flex:1;padding:12px;border:0;border-radius:12px;font-weight:600;font-size:16px;font-family:inherit;color:#fff}
+#yes{background:var(--danger)}#no{background:#48484a}
+form{display:flex;gap:8px;padding:8px 16px 12px}
+form input{flex:1;padding:12px 14px;border-radius:22px;border:0;background:var(--card);color:var(--fg);font-size:16px;outline:none}
+form button{width:46px;border:0;border-radius:50%;background:var(--accent);color:#fff;font-size:20px}
+#screenview{display:none;flex:1;flex-direction:column;overflow:hidden;padding:0 8px}
+#screenwrap{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;border-radius:10px;background:#111;text-align:center}
+#shot{max-width:none;width:100%;display:block}
+.tools{display:flex;gap:8px;padding:8px;justify-content:center}.tools button{padding:9px 14px;border:0;border-radius:10px;background:var(--card);color:var(--fg);font-size:15px;font-family:inherit}
+#login{display:none;padding:24px}#login input{width:100%;padding:14px;border-radius:12px;border:0;background:var(--card);color:var(--fg);font-size:16px;margin:12px 0}
+#login button{width:100%;padding:14px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-weight:600;font-size:16px;font-family:inherit}
+</style></head><body><div id="app">
+<header><h1>Jarvis</h1><span id="st">connecting…</span><span class="dot" id="dot"></span></header>
+<div id="login"><b>Paste your Jarvis token</b><p style="color:var(--fg2);font-size:14px">On your Mac: Jarvis menu bar &gt; Settings &gt; Phone. Tap Copy token there and paste it here. It is saved on this phone only.</p><input id="tok" type="password" autocapitalize="off" autocomplete="off" placeholder="token"><button id="savetok">Connect</button></div>
+<nav id="tabs"><button id="t1" class="on">Chat</button><button id="t2">Screen</button></nav>
+<div id="confirm"><b id="ct"></b><span id="cd"></span><div class="btns"><button id="no">No</button><button id="yes">Yes, do it</button></div></div>
+<main id="chat"></main>
+<form id="f"><input id="txt" placeholder="Ask Jarvis (use the keyboard mic to talk)" autocomplete="off" enterkeyhint="send"><button>↑</button></form>
+<div id="screenview"><div id="screenwrap"><img id="shot" alt=""></div><div class="tools"><button id="zoom">Zoom</button><button id="pause">Pause</button><button id="stop">Stop Jarvis</button></div></div>
+</div>
+<script>
+const $=i=>document.getElementById(i);
+let TOKEN=localStorage.getItem('jarvis_token')||'';
+if(location.hash.length>8){TOKEN=decodeURIComponent(location.hash.slice(1));localStorage.setItem('jarvis_token',TOKEN);history.replaceState(null,'',location.pathname)}
+const H=()=>({'X-Token':TOKEN});
+async function api(p,body){const r=await fetch(p,body===undefined?{headers:H()}:{method:'POST',headers:Object.assign({'Content-Type':'application/json'},H()),body:JSON.stringify(body)});if(r.status===403){needLogin();throw new Error('token')}return r}
+function needLogin(){$('login').style.display='block';$('tabs').style.display=$('chat').style.display=$('f').style.display='none';$('st').textContent='not connected';$('dot').className='dot bad'}
+$('savetok').onclick=()=>{TOKEN=$('tok').value.trim();localStorage.setItem('jarvis_token',TOKEN);location.reload()};
+let tab=1,paused=false,zoomed=false,seen={};
+function show(n){tab=n;$('t1').className=n==1?'on':'';$('t2').className=n==2?'on':'';$('chat').style.display=$('f').style.display=n==1?'':'none';$('screenview').style.display=n==2?'flex':'none';if(n==2)loop()}
+$('t1').onclick=()=>show(1);$('t2').onclick=()=>show(2);
+function add(cls,text,id){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;if(id)d.dataset.id=id;$('chat').appendChild(d);$('chat').scrollTop=1e9;return d}
+function render(jobs){const m=$('chat');jobs.slice().reverse().forEach(j=>{let me=m.querySelector('.me[data-id="'+j.id+'"]'),jv=m.querySelector('.jv[data-id="'+j.id+'"]');
+ if(!me){me=add('me',j.heard,j.id);jv=add('jv','',j.id)}
+ jv.textContent=j.status==='running'?'Working…':j.said;jv.className='msg jv '+(j.status==='error'?'err':j.status==='running'?'wait':'')});}
+async function poll(){try{const s=await (await api('/api/status')).json();$('dot').className='dot on';$('st').textContent=s.phase==='idle'?'ready':s.phase;
+ render(s.jobs);const c=s.confirm;$('confirm').style.display=c?'block':'none';if(c){$('ct').textContent=c.title;$('cd').textContent=c.detail;$('yes').dataset.id=c.id}
+ if(!s.screen)$('t2').style.display='none'}catch(e){if(e.message!=='token'){$('dot').className='dot bad';$('st').textContent='Mac not reachable'}}}
+$('yes').onclick=()=>api('/api/confirm',{id:$('yes').dataset.id,yes:true}).then(poll);
+$('no').onclick=()=>api('/api/confirm',{id:$('yes').dataset.id,yes:false}).then(poll);
+$('stop').onclick=()=>api('/api/stop',{}).then(poll);
+$('f').onsubmit=async e=>{e.preventDefault();const t=$('txt').value.trim();if(!t)return;$('txt').value='';const me=add('me',t),jv=add('jv wait','Working…');
+ try{const r=await (await api('/api/command',{text:t})).json();const id=r.id;me.dataset.id=jv.dataset.id=id;jv.className='msg jv '+(r.status==='error'?'err':r.status==='done'?'':'wait');jv.textContent=r.said}catch(x){jv.textContent='Could not reach your Mac.';jv.className='msg jv err'}poll()};
+$('zoom').onclick=()=>{zoomed=!zoomed;$('shot').style.width=zoomed?'220%':'100%';$('zoom').textContent=zoomed?'Fit':'Zoom'};
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';if(!paused)loop()};
+let looping=false;
+async function loop(){if(looping)return;looping=true;
+ while(tab===2&&!paused&&!document.hidden){try{const r=await fetch('/api/screen.jpg?w='+(zoomed?2000:1100)+'&_='+Date.now(),{headers:H()});if(r.status===403){const j=await r.json().catch(()=>({}));if(j.error&&j.error.indexOf('screen')>=0){$('st').textContent='screen view is off';break}needLogin();break}
+ if(!r.ok){$('st').textContent='screen failed';await new Promise(s=>setTimeout(s,3000));continue}
+ const b=await r.blob();const u=URL.createObjectURL(b);const old=$('shot').src;$('shot').src=u;if(old&&old.startsWith('blob:'))URL.revokeObjectURL(old)}catch(e){await new Promise(s=>setTimeout(s,3000))}
+ await new Promise(s=>setTimeout(s,1200))}
+ looping=false}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&tab===2)loop()});
+if(!TOKEN)needLogin();else{poll();setInterval(poll,2000)}
+</script></body></html>
