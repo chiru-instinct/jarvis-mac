@@ -8,7 +8,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import brain, settings, state, windows
+from . import brain, browser, settings, state, windows
 
 UI = os.path.join(os.path.dirname(__file__), "ui")
 
@@ -43,7 +43,7 @@ class Server:
 
             def do_GET(self):
                 path = urlparse(self.path).path
-                if path in ("/state", "/settings", "/log", "/remote") and not self._auth():
+                if path in ("/state", "/settings", "/log", "/remote", "/browser") and not self._auth():
                     return self._ok({"error": "no"}, code=403)
                 if path == "/state":
                     return self._ok(state.get())
@@ -56,6 +56,8 @@ class Server:
                     return self._ok(cfg)
                 if path == "/log":
                     return self._ok(settings.read_log())
+                if path == "/browser":
+                    return self._ok(browser.status())
                 if path == "/remote":
                     r = getattr(outer.engine, "remote", None)
                     return self._ok(r.info() if r else {"enabled": False, "error": "not ready"})
@@ -120,6 +122,8 @@ class Server:
                         r = getattr(e, "remote", None)
                         if r:
                             r.regenerate()
+                    elif d == "browser_launch":
+                        return self._ok(browser.launch(quit_first=bool(body.get("quit"))))
                     elif d == "open_log":
                         subprocess.Popen(["open", "-R", settings.ACTION_LOG])
                     return self._ok({"ok": True})
