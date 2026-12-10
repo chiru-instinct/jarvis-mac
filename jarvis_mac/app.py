@@ -99,6 +99,8 @@ class JarvisApp(rumps.App):
         self.listener.start()
         if state.get()["needs_setup"]:
             threading.Timer(1.0, self.open_settings).start()
+        self.wake = None
+        self.ticks = 0
         threading.Thread(target=self.watch_signal, daemon=True).start()
         self.install_reopen()
 
@@ -152,7 +154,24 @@ class JarvisApp(rumps.App):
         item.state = not item.state
         self.engine.set_live(bool(item.state))
 
+    def sync_hotword(self):
+        want = bool(settings.load().get("hotword")) and not state.get()["needs_setup"]
+        if want:
+            if self.wake is None:
+                from . import wake
+                self.wake = wake.Watcher(self.engine)
+            self.wake.start()
+        elif self.wake is not None:
+            self.wake.stop()
+            self.wake.failed = False
+
     def tick(self, _):
+        self.ticks += 1
+        if self.ticks % 6 == 1:
+            try:
+                self.sync_hotword()
+            except Exception as e:
+                state.update(error="Hey Jarvis: " + str(e)[:100])
         s = state.get()
         glyph = ICON.get(s["phase"], "")
         self.title = glyph if self.has_icon else ("◎" + glyph)
