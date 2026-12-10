@@ -23,6 +23,7 @@ DEFAULTS = {
     "remote_enabled": False,       # control and view this Mac from your iPhone over Tailscale (Settings > Phone)
     "remote_bind": "tailscale",    # tailscale | lan
     "remote_port": 8765,
+    "transcribe_model": "gemini-3.5-flash-lite",   # turns phone voice recordings into text (falls back to 2.5 flash-lite, 2.5 flash)
     "remote_screen": True,         # allow the phone to view the screen
     "show_overlay": True,
     "overlay_corner": "top-left",
