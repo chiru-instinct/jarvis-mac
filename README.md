@@ -47,7 +47,7 @@ You need Python 3.10 or newer (`brew install python` if the script asks).
 Menu bar: Talk, Live conversation (hands-free, mic stays open), Stop everything, Settings, Action log.
 
 ## Phone (iPhone control and screen view)
-Off by default. In Settings > Phone you can let your iPhone talk to Jarvis over your own Tailscale network: a chat page you add to your Home Screen, a live view of the Mac screen, and an iOS Shortcut so you can say "Jarvis" and give a voice command. Full step-by-step setup: [docs/PHONE.md](docs/PHONE.md). Needs a secret token (shown only in the Mac Settings), listens on your Tailscale address only, and applies the same safety blocks and delete confirmations. No cloud relay.
+Off by default. In Settings > Phone you can let your iPhone talk to Jarvis over your own Tailscale network: a chat page you add to your Home Screen, a live view of the Mac screen, and an iOS Shortcut (Dictate Text, then the text goes to the Mac) so you can say "Jarvis" and give a voice command. Full step-by-step setup: [docs/PHONE.md](docs/PHONE.md). Needs a secret token (shown only in the Mac Settings), listens on your Tailscale address only, and applies the same safety blocks and delete confirmations. No cloud relay.
 
 ## Safety
 
