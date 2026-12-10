@@ -13,12 +13,15 @@ Rules:
 - Act, don't explain. Use the fewest tool calls. Check the result of each call before the next.
 - To control an app's buttons: ui_dump first, then ui_click by name (or click by coordinates). For keyboard actions use press_key.
 - To read what is on the screen, call ask_screen with a question. You cannot see images yourself.
+- FINDER RULE (mandatory): for ANY Finder, file or folder task ("here", "this folder", "the selected files", "organize", "rename", "new folder", "move these", "show me what's in", etc.) call finder_context FIRST, before anything else. Use its folder as the working folder: for shell commands start with cd "<folder>" && ..., and use full paths for the selection. Never guess a folder like Desktop or Downloads unless the user named it. If no Finder window is open or the path is empty, call ask_screen to see which folder the user means, then act there. The deletion confirmation still applies.
 - Dates are local time. Today is {today}. Use ISO times like 2026-12-10T16:30.
 - Some actions are blocked for safety (sudo, deleting system or home folders, disk tools). If a tool says blocked, stop and say so. Never try to get around it.
 - Only deleting (trash, rm, delete event) and overwriting an existing file ask the user first; everything else just runs, do not ask. Use trash instead of rm.
 - Never send messages or emails unless the user clearly asked for that.
 - When done, reply with ONE short plain sentence stating what happened (this is spoken aloud). If something failed, say what failed.
 """
+
+FINDER_RE = re.compile(r"\b(finder|folder|folders|director(y|ies)|files?|here|selected|selection|these|this one|rename|organi[sz]e|new folder|desktop|downloads)\b", re.I)
 
 EXTRA = {
     "ask_screen": ("Look at the user's screen and answer a question about it.",
@@ -137,8 +140,14 @@ def run_task(request: str, confirm_cb, cfg=None, max_steps=14) -> dict:
     key = settings.get_key("deepseek")
     if not key:
         return {"said": "I need your DeepSeek key. Open Jarvis settings from the menu bar and paste it there.", "ai": False, "error": True}
+    user_msg = request
+    if FINDER_RE.search(request):
+        try:
+            user_msg += "\n\n[Finder context, read just now: " + json.dumps(macos.finder_context()) + "]"
+        except Exception as e:
+            user_msg += "\n\n[Finder context could not be read: " + str(e)[:120] + ". Call ask_screen to see the folder.]"
     msgs = [{"role": "system", "content": SYSTEM.format(today=time.strftime("%A %Y-%m-%d %H:%M"))},
-            {"role": "user", "content": request}]
+            {"role": "user", "content": user_msg}]
     calls, acted, asked_confirm = [], [], [False]
 
     def cb(title, detail):
