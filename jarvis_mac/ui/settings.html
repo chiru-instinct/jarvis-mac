@@ -43,6 +43,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <div class="row"><div><b>Allow my iPhone to connect</b><span>Starts a small private server on this Mac, on your Tailscale address only.</span></div><label class="sw"><input type="checkbox" id="remote_enabled"><i></i></label></div>
 <div class="row"><div><b>Status</b><span id="rstat">Off</span></div></div>
 <div class="row"><div><b>Allow viewing my screen from the phone</b><span>The Jarvis card shows 👁 while the phone is looking. Needs Screen Recording permission.</span></div><label class="sw"><input type="checkbox" id="remote_screen"><i></i></label></div>
+<div class="row"><div><b>Voice transcription model</b><span>Turns your phone voice recordings into text. If it hits a Gemini quota (429), Jarvis waits a moment, retries, then falls back to gemini-2.5-flash-lite and gemini-2.5-flash. Check which models your key may use in Google AI Studio.</span></div><input type="text" id="transcribe_model"></div>
 <div class="row"><div><b>Who can reach it</b><span>Tailscale only is safest. “Same Wi-Fi too” also listens on your home network (no encryption there).</span></div><select id="remote_bind"><option value="tailscale">Tailscale only</option><option value="lan">Tailscale and same Wi-Fi</option></select></div></div>
 <div class="card" id="rtok" hidden>
 <div class="row"><div><b>Token</b><span>Secret password for your phone. Never send it in chat.</span><span id="tokv" style="font-family:ui-monospace,monospace;word-break:break-all"></span></div><div><button class="g" id="tokshow">Show</button> <button class="g" id="tokcopy">Copy token</button></div></div>
@@ -60,7 +61,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <script>
 const T=new URLSearchParams(location.search).get('t');const $=i=>document.getElementById(i);
 const api=(p,b)=>fetch(p+'?t='+T,b?{method:'POST',headers:{'X-Token':T},body:JSON.stringify(b)}:{headers:{'X-Token':T}}).then(r=>r.json());
-const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','remote_enabled','remote_screen','remote_bind'];
+const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','remote_enabled','remote_screen','remote_bind','transcribe_model'];
 function go(p){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==p);document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));if(p==='log')loadLog();if(p==='phone')loadRemote();if(p==='learned')load()}
 document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>go(a.dataset.p));
 const pill=(el,ok)=>{el.className='pill '+(ok?'ok':'no');el.textContent=ok?'saved':'missing'};
