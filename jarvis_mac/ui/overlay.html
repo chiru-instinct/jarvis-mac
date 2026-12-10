@@ -18,7 +18,7 @@ button:hover{background:rgba(255,255,255,.2)}button.x{padding:2px 8px}
 #confirm b{display:block;margin-bottom:2px}#confirm .d{color:#c7c7cc;font-size:12px;margin-bottom:8px}
 #confirm button.yes{background:#0a84ff}#confirm button.no{background:rgba(255,255,255,.16)}
 #ask{margin-top:10px;display:flex;gap:6px}input{flex:1;border:0;outline:0;border-radius:999px;padding:7px 12px;background:rgba(255,255,255,.1);color:#f5f5f7;font:inherit;-webkit-user-select:text}
-#drawbar{margin-top:8px}#seeing{margin-top:8px;font-size:12px;color:#ff9f0a}#err{margin-top:8px;color:#ff9f0a;font-size:12px}
+#seeing{margin-top:8px;font-size:12px;color:#ff9f0a}#err{margin-top:8px;color:#ff9f0a;font-size:12px}
 #hint{margin-top:8px;font-size:11px;color:#8e8e93;text-align:center}
 </style></head><body>
 <div id="box">
@@ -27,7 +27,6 @@ button:hover{background:rgba(255,255,255,.2)}button.x{padding:2px 8px}
  <div id="you" class="bubble" hidden></div><div id="jv" class="bubble jarvis" hidden></div>
  <div id="steps"></div>
  <div id="confirm" hidden><b id="ct"></b><div class="d" id="cd"></div><button class="yes" id="yes">Yes, do it</button> <button class="no" id="no">No</button></div>
- <div id="drawbar" hidden><button id="nx">Next ▸</button> <button id="clr">Clear drawing</button></div>
  <div id="seeing" hidden>👁 Jarvis is looking at your screen</div>
  <div id="err" hidden></div>
  <div id="ask"><input id="in" placeholder="Type to Jarvis…"></div>
@@ -47,13 +46,12 @@ async function tick(){
   show($('you'),s.you);show($('jv'),s.jarvis);
   $('steps').innerHTML=s.steps.slice(-6).map(x=>'<div class="st '+x.status+'"><i>'+(x.status==='done'?'✓':x.status==='fail'?'✕':'•')+'</i>'+x.text.replace(/</g,'&lt;')+'</div>').join('');
   const c=s.confirm;$('confirm').hidden=!c;if(c){$('ct').textContent=c.title;$('cd').textContent=c.detail;$('yes').onclick=()=>api('/confirm',{id:c.id,yes:true});$('no').onclick=()=>api('/confirm',{id:c.id,yes:false});}
-  show($('err'),s.error);$('seeing').hidden=!s.seeing;$('drawbar').hidden=!s.drawing;if(s.drawing)$('nx').hidden=!(s.drawing.of>1);if(s.seeing)$('seeing').textContent=s.seeing==='watching'?'👁 Watching your screen until you say stop':'👁 Looking at your screen';
+  show($('err'),s.error);$('seeing').hidden=!s.seeing;if(s.seeing)$('seeing').textContent=s.seeing==='watching'?'👁 Watching your screen until you say stop':'👁 Looking at your screen';
   const h=document.getElementById('box').offsetHeight+10;if(Math.abs(h-lastH)>4&&window.pywebview){lastH=h;pywebview.api.resize(h)}
  }catch(e){}
 }
 setInterval(tick,250);tick();
 $('x').onclick=()=>{api('/control',{do:'stop'});api('/control',{do:'close'})};
-$('nx').onclick=()=>api('/control',{do:'next'});$('clr').onclick=()=>api('/control',{do:'clear'});
 $('gear').onclick=()=>api('/control',{do:'settings'});
 $('talk').onclick=()=>api('/control',{do:'talk'});$('live').onclick=()=>api('/control',{do:'live'});
 $('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.value.trim()){api('/say',{text:e.target.value});e.target.value=''}if(e.key==='Escape'){api('/control',{do:'stop'})}});
