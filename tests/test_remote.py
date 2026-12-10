@@ -1,0 +1,118 @@
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import types
+import unittest
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from jarvis_mac import remote, settings, state  # noqa: E402
+
+
+class FakeEngine:
+    pending = None
+    last_calls = []
+
+    def _show(self):
+        pass
+
+    def _hide_later(self, s):
+        pass
+
+    def answer(self, cid, yes):
+        if self.pending and self.pending["id"] == cid:
+            self.pending["answer"] = yes
+            self.pending["event"].set()
+
+    def stop(self):
+        pass
+
+
+def call(port, path, body=None, tok="secret", raw=None, ctype=None):
+    h = {"X-Token": tok}
+    data = raw
+    if body is not None:
+        data = json.dumps(body).encode()
+        h["Content-Type"] = "application/json"
+    if ctype:
+        h["Content-Type"] = ctype
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, headers=h, method="POST" if data is not None else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        settings.FILE = os.path.join(self.tmp, "s.json")
+        settings.DIR = self.tmp
+        settings.ACTION_LOG = os.path.join(self.tmp, "a.log")
+        settings.save({"remote_enabled": True, "remote_port": 18765})
+        remote.get_token = lambda: "secret"
+        remote.tailscale_ip = lambda: ""
+        self.eng = FakeEngine()
+        self.r = remote.Remote(self.eng)
+        self.r.sync()
+        self.assertTrue(self.r.httpd, self.r.error)
+
+    def tearDown(self):
+        self.r.stop()
+
+    def test_auth(self):
+        self.assertEqual(call(18765, "/api/status", tok="nope")[0], 403)
+        self.assertEqual(call(18765, "/api/status")[0], 200)
+        self.assertEqual(call(18765, "/")[0], 200)
+
+    def test_lockout(self):
+        for _ in range(8):
+            call(18765, "/api/status", tok="bad")
+        self.assertEqual(call(18765, "/api/status")[0], 403)
+
+    def test_command_and_text(self):
+        remote.brain.run_task = lambda t, cb, cfg: {"said": "Did " + t, "ai": True}
+        c, b = call(18765, "/api/command", {"text": "hello"})
+        self.assertEqual(json.loads(b)["said"], "Did hello")
+        remote.transcribe = lambda raw, cfg: "open notes"
+        c, b = call(18765, "/api/voice?format=text", raw=b"x" * 2000, ctype="audio/m4a")
+        self.assertEqual(b.decode(), "Did open notes")
+
+    def test_multipart(self):
+        body = b'--XX\r\nContent-Disposition: form-data; name="file"; filename="a.m4a"\r\nContent-Type: audio/m4a\r\n\r\n' + b"A" * 900 + b"\r\n--XX--\r\n"
+        self.assertEqual(remote.parse_multipart("multipart/form-data; boundary=XX", body), b"A" * 900)
+
+    def test_confirm_from_phone(self):
+        def slow(t, cb, cfg):
+            ok = cb("Delete a file", "rm x")
+            return {"said": "Deleted" if ok else "Cancelled"}
+        remote.brain.run_task = slow
+        c, b = call(18765, "/api/command", {"text": "delete x"})
+        j = json.loads(b)
+        self.assertEqual(j["status"], "needs_ok")
+        cid = state.get()["confirm"]["id"]
+        call(18765, "/api/confirm", {"id": cid, "yes": True})
+        for _ in range(30):
+            s = json.loads(call(18765, "/api/status")[1])
+            if s["jobs"][0]["status"] != "running":
+                break
+            time.sleep(0.2)
+        self.assertEqual(s["jobs"][0]["said"], "Deleted")
+
+    def test_screen(self):
+        p = os.path.join(self.tmp, "x.jpg")
+        open(p, "wb").write(b"\xff\xd8jpeg")
+        remote.macos.screenshot_file = lambda side: p
+        c, b = call(18765, "/api/screen.jpg")
+        self.assertEqual((c, b[:2]), (200, b"\xff\xd8"))
+        settings.save({"remote_screen": False})
+        self.assertEqual(call(18765, "/api/screen.jpg")[0], 403)
+
+
+if __name__ == "__main__":
+    unittest.main()
