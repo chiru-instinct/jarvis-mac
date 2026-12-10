@@ -85,7 +85,8 @@ class JarvisApp(rumps.App):
         self.status = rumps.MenuItem("Ready")
         self.talk = rumps.MenuItem("Talk (hold ⌃⌥Space)", callback=lambda _: self.engine.toggle())
         self.live = rumps.MenuItem("Live conversation", callback=self.toggle_live)
-        self.menu = [self.status, None, self.talk, self.live,
+        self.wake_item = rumps.MenuItem("Hey Jarvis: off")
+        self.menu = [self.status, None, self.talk, self.live, self.wake_item,
                      rumps.MenuItem("Stop everything", callback=lambda _: self.engine.stop()), None,
                      rumps.MenuItem("Settings…  (⌃⌥,)", callback=lambda _: self.open_settings()),
                      rumps.MenuItem("Action log", callback=lambda _: os.system(f'open -R "{settings.ACTION_LOG}" 2>/dev/null || open "{settings.DIR}"')),
@@ -155,7 +156,10 @@ class JarvisApp(rumps.App):
         self.engine.set_live(bool(item.state))
 
     def sync_hotword(self):
-        want = bool(settings.load().get("hotword")) and not state.get()["needs_setup"]
+        want = bool(settings.load().get("hotword"))
+        if want and state.get()["needs_setup"]:
+            state.update(wake="waiting: add your API keys in Settings first")
+            return
         if want:
             if self.wake is None:
                 from . import wake
@@ -164,6 +168,7 @@ class JarvisApp(rumps.App):
         elif self.wake is not None:
             self.wake.stop()
             self.wake.failed = False
+            state.update(wake="")
 
     def tick(self, _):
         self.ticks += 1
@@ -180,6 +185,7 @@ class JarvisApp(rumps.App):
                              {"idle": "Ready", "listening": "Listening…", "thinking": "Thinking…", "working": "Working…",
                               "speaking": "Speaking…"}[s["phase"]])
         self.live.state = bool(s["live"])
+        self.wake_item.title = "Hey Jarvis: " + (s.get("wake") or ("starting…" if settings.load().get("hotword") else "off (Settings > General)"))
 
     def quit(self, _):
         self.engine.stop()
