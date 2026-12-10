@@ -101,20 +101,75 @@ def to_wav(raw: bytes) -> bytes:
             pass
 
 
-def transcribe(raw: bytes, cfg: dict) -> str:
-    from google import genai
+FALLBACK_MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
+
+
+def models_to_try(cfg: dict) -> list:
+    out = []
+    for m in [cfg.get("transcribe_model") or ""] + FALLBACK_MODELS + [cfg.get("gemini_vision_model") or ""]:
+        m = m.strip()
+        if m and m not in out:
+            out.append(m)
+    return out
+
+
+def _kind(e: Exception) -> str:
+    s = str(e)
+    if "429" in s or "RESOURCE_EXHAUSTED" in s or "quota" in s.lower():
+        return "quota"
+    if "404" in s or "NOT_FOUND" in s or "not found" in s.lower():
+        return "missing"
+    if "API key" in s or "401" in s or "403" in s or "PERMISSION" in s:
+        return "key"
+    return "other"
+
+
+def _retry_secs(e: Exception) -> float:
+    m = re.search(r"retry(?:Delay)?\D{0,12}(\d+(?:\.\d+)?)\s*s", str(e), re.I)
+    return min(6.0, float(m.group(1))) if m else 2.0
+
+
+def transcribe(raw: bytes, cfg: dict, generate=None, sleep=time.sleep) -> str:
+    """Audio to text with Gemini. On a 429 quota error: wait briefly and retry once, then try the next model.
+    Raises RuntimeError with a plain message that names the model and the quota problem."""
     from google.genai import types
     key = settings.get_key("gemini")
     if not key:
-        raise RuntimeError("no Gemini key")
+        raise RuntimeError("no Gemini key (add it in Jarvis Settings)")
     wav = to_wav(raw)
-    client = genai.Client(api_key=key)
-    r = client.models.generate_content(
-        model=cfg["gemini_vision_model"],
-        contents=[types.Part.from_bytes(data=wav, mime_type="audio/wav"),
-                  "Transcribe this short voice command exactly. Output only the words spoken, nothing else. If there is no speech, output NOSPEECH."])
-    text = (r.text or "").strip()
-    return "" if text.upper().startswith("NOSPEECH") else text
+    if generate is None:
+        from google import genai
+        client = genai.Client(api_key=key)
+
+        def generate(model, parts):
+            return client.models.generate_content(model=model, contents=parts)
+    parts = [types.Part.from_bytes(data=wav, mime_type="audio/wav"),
+             "Transcribe this short voice command exactly. Output only the words spoken, nothing else. If there is no speech, output NOSPEECH."]
+    problems = []
+    for model in models_to_try(cfg):
+        for attempt in (1, 2):
+            try:
+                r = generate(model, parts)
+                text = (r.text or "").strip()
+                if model != models_to_try(cfg)[0]:
+                    settings.log_action("remote", "transcribed with fallback model " + model, "ok")
+                return "" if text.upper().startswith("NOSPEECH") else text
+            except Exception as e:
+                k = _kind(e)
+                if k == "quota" and attempt == 1:
+                    sleep(_retry_secs(e))
+                    continue
+                problems.append((model, k, str(e)[:160]))
+                settings.log_action("remote", f"transcription with {model} failed ({k}): {str(e)[:200]}", "error")
+                break
+            
+    quota = [m for m, k, _ in problems if k == "quota"]
+    if quota and len(quota) == len(problems):
+        raise RuntimeError("Gemini quota exceeded (429) for " + ", ".join(quota) + ". Your free-tier limit for speech-to-text is used up or is zero for these models. "
+                           "Wait a minute, pick another model in Jarvis Settings > Phone, or check Google AI Studio > your API key > usage and billing.")
+    if problems and problems[0][1] == "key":
+        raise RuntimeError("Gemini rejected the key. Check it in Jarvis Settings.")
+    raise RuntimeError("; ".join(f"{m}: {k}" for m, k, _ in problems[:3]) + ". See Jarvis Settings > Action log.")
 
 
 class Remote:
