@@ -9,3 +9,4 @@ pynput>=1.7.6
 pyobjc-framework-Quartz
 pyobjc-framework-Cocoa
 websocket-client>=1.7
+pyobjc-framework-AVFoundation
