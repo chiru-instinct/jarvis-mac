@@ -81,6 +81,9 @@ class JarvisApp(rumps.App):
         self.engine = Engine()
         self.server = Server(self.engine)
         self.engine.overlay_url = self.server.page("overlay.html")
+        from .remote import Remote
+        self.remote = Remote(self.engine)
+        self.engine.remote = self.remote
         self.engine.open_settings = self.open_settings_threadsafe
         self.status = rumps.MenuItem("Ready")
         self.talk = rumps.MenuItem("Talk (hold ⌃⌥Space)", callback=lambda _: self.engine.toggle())
@@ -90,6 +93,7 @@ class JarvisApp(rumps.App):
                      rumps.MenuItem("Settings…  (⌃⌥,)", callback=lambda _: self.open_settings()),
                      rumps.MenuItem("Action log", callback=lambda _: os.system(f'open -R "{settings.ACTION_LOG}" 2>/dev/null || open "{settings.DIR}"')),
                      None, rumps.MenuItem("Quit Jarvis", callback=self.quit)]
+        self.ticks = 0
         self.timer = rumps.Timer(self.tick, 0.4)
         self.timer.start()
         state.update(needs_setup=not (settings.get_key("gemini") and settings.get_key("deepseek")))
@@ -153,6 +157,12 @@ class JarvisApp(rumps.App):
         self.engine.set_live(bool(item.state))
 
     def tick(self, _):
+        self.ticks += 1
+        if self.ticks % 10 == 1:
+            try:
+                self.remote.sync()
+            except Exception as e:
+                state.update(error="Phone link: " + str(e)[:100])
         s = state.get()
         glyph = ICON.get(s["phase"], "")
         self.title = glyph if self.has_icon else ("◎" + glyph)
