@@ -76,6 +76,26 @@ def parse_multipart(ctype: str, body: bytes):
     return None
 
 
+def command_text(raw: bytes, ctype: str, q: dict) -> str:
+    """The command from a phone request. Accepts JSON {"text": ...} (also "command" or "request"), a plain-text body,
+    a form body text=..., or ?text=... in the address. Shortcuts can send any of these."""
+    t = (q.get("text") or [""])[0]
+    body = raw.decode("utf-8", "replace").strip() if raw else ""
+    if not t and body:
+        try:
+            j = json.loads(body)
+            if isinstance(j, dict):
+                t = str(j.get("text") or j.get("command") or j.get("request") or "")
+            elif isinstance(j, str):
+                t = j
+        except Exception:
+            if "x-www-form-urlencoded" in (ctype or "") or (body.startswith("text=") and "\n" not in body):
+                t = (parse_qs(body).get("text") or [""])[0]
+            else:
+                t = body
+    return t.strip()[:2000]
+
+
 def to_wav(raw: bytes) -> bytes:
     """Convert whatever the iPhone recorded (m4a, caf, wav) to 16 kHz mono WAV with macOS afconvert."""
     d = tempfile.mkdtemp(prefix="jarvis-voice-")
@@ -400,11 +420,7 @@ class Remote:
                     return self._send(r)
 
                 if u.path == "/api/command":
-                    try:
-                        body = json.loads(raw or b"{}")
-                    except Exception:
-                        body = {}
-                    text = str(body.get("text", "")).strip()[:2000]
+                    text = command_text(raw, ctype, q)
                     if not text:
                         return reply({"status": "error", "said": "I got no text."})
                     return reply(outer.wait_job(outer.start_job(text, "text")))
