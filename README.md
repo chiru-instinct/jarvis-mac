@@ -42,8 +42,6 @@ You need Python 3.10 or newer (`brew install python` if the script asks).
 | "Add dentist tomorrow at 4." | Adds it to Calendar. Moving or deleting asks first. |
 | "Click the Send button." | Reads the app's UI and clicks it. |
 | "When I say focus mode, close Slack and open my to-do list." | Saves a routine. Say "focus mode" later. |
-| "Where do I turn on Night Shift?" | Circles it on your screen with an arrow and a label. |
-| "Teach me how to share my screen on Zoom." | Points at each spot, one step at a time. Say "next" or press Next on the card. |
 | "Watch my screen." | Streams the screen to Gemini until you say stop. |
 
 Menu bar: Talk, Live conversation (hands-free, mic stays open), Stop everything, Settings, Action log.
