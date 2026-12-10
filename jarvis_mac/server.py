@@ -8,7 +8,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import brain, draw, settings, state, windows
+from . import brain, settings, state, windows
 
 UI = os.path.join(os.path.dirname(__file__), "ui")
 
@@ -100,10 +100,6 @@ class Server:
                         e.set_live(not state.get()["live"])
                     elif d == "stop":
                         e.stop()
-                    elif d == "next":
-                        threading.Thread(target=draw.next_step, daemon=True).start()
-                    elif d == "clear":
-                        draw.clear()
                     elif d == "settings":
                         getattr(e, "open_settings", lambda: None)()
                     elif d == "close":
