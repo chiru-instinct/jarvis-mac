@@ -12,6 +12,8 @@ import urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from jarvis_mac import remote, settings, state  # noqa: E402
 
+REAL_TRANSCRIBE = remote.transcribe
+
 
 class FakeEngine:
     pending = None
@@ -103,6 +105,27 @@ class T(unittest.TestCase):
                 break
             time.sleep(0.2)
         self.assertEqual(s["jobs"][0]["said"], "Deleted")
+
+    def test_transcribe_fallback_and_message(self):
+        remote.to_wav = lambda raw: b"wav"
+        remote.settings.get_key = lambda n: "k"
+        calls = []
+
+        def gen(model, parts):
+            calls.append(model)
+            if model in ("gemini-3.5-flash-lite",):
+                raise Exception("429 RESOURCE_EXHAUSTED quota exceeded")
+            return types.SimpleNamespace(text="open notes")
+        cfg = settings.load()
+        self.assertEqual(REAL_TRANSCRIBE(b"x", cfg, generate=gen, sleep=lambda s: None), "open notes")
+        self.assertEqual(calls, ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"])
+
+        def bad(model, parts):
+            raise Exception("429 RESOURCE_EXHAUSTED")
+        with self.assertRaises(RuntimeError) as c:
+            REAL_TRANSCRIBE(b"x", cfg, generate=bad, sleep=lambda s: None)
+        self.assertIn("quota exceeded (429)", str(c.exception))
+        self.assertIn("gemini-3.5-flash-lite", str(c.exception))
 
     def test_screen(self):
         p = os.path.join(self.tmp, "x.jpg")
