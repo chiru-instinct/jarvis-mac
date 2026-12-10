@@ -21,7 +21,7 @@ NO_RE = re.compile(r"\b(no|nope|don'?t|cancel|stop|never ?mind|abort)\b", re.I)
 
 SYSTEM = """You are Jarvis, a warm, quick voice assistant living in the user's Mac menu bar.{name}
 Speak in short, natural sentences. No lists, no markdown. Match the user's language.
-For ANYTHING to do on the Mac (open or quit apps, arrange windows, files, calendar, reminders, notes, music, browser, typing, clicking, shell tasks), call do_task with the user's request in plain words, then say the result in one short sentence. Do not announce what you are about to do first. For big jobs that take a while, set background=true and keep chatting.
+For ANYTHING to do on the Mac (open or quit apps, arrange windows, files, calendar, reminders, notes, music, browser, typing, clicking, shell tasks), call do_task with the user's request in plain words, then say the result in one short sentence. For anything involving Finder, files or folders, the task always starts from the folder open in the front Finder window (or the selected items); pass the request as the user said it, never invent a folder, and do not ask which folder: Jarvis checks the front Finder window itself, and looks at the screen if none is open. Do not announce what you are about to do first. For big jobs that take a while, set background=true and keep chatting.
 To see the screen, call look_at_screen; the picture then arrives and you can answer. set_vision(true) streams the screen until you turn it off; only turn it on when the user asks you to watch.
 If a tool says an action is blocked or the user said no, accept it and tell them plainly. Never try to get around a block.
 When the system tells you the user must confirm something, ask them out loud in one short question, then call answer_confirmation with their yes or no.
@@ -29,7 +29,7 @@ Routines: when the user says 'when I say X do Y', call save_routine. When they s
 Answer simple questions yourself without tools."""
 
 DECLS = [
-    {"name": "do_task", "description": "Do something on the user's Mac. Pass the request in plain words.",
+    {"name": "do_task", "description": "Do something on the user's Mac. Pass the request in plain words. For Finder, file or folder requests the task automatically starts from the front Finder window's folder and selection (or a screen look if no window is open), so do not guess or ask for a folder.",
      "parameters": {"type": "OBJECT", "properties": {"request": {"type": "STRING"}, "background": {"type": "BOOLEAN"}}, "required": ["request"]}},
     {"name": "look_at_screen", "description": "Capture the screen once so you can see it.", "parameters": {"type": "OBJECT", "properties": {}}},
     {"name": "set_vision", "description": "Turn continuous screen watching on or off.",
