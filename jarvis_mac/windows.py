@@ -38,16 +38,6 @@ def hide_overlay():
         p.terminate()
 
 
-def show_draw(url: str):
-    _spawn("draw", url, True)
-
-
-def hide_draw():
-    p = _procs.pop("draw", None)
-    if p and p.poll() is None:
-        p.terminate()
-
-
 def open_settings(url: str):
     p = _procs.get("settings")
     if p and p.poll() is None:
