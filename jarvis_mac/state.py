@@ -15,7 +15,6 @@ S = {
     "level": 0.0,
     "stamp": time.time(),
     "needs_setup": True,
-    "wake": "",            # Hey Jarvis status line
     "seeing": "",          # "" | "a look" | "watching"
 }
 
