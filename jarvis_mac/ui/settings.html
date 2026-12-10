@@ -32,6 +32,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <div class="row"><div><b>Your name</b><span>Jarvis uses it when it talks to you</span></div><input type="text" id="user_name"></div>
 <div class="row"><div><b>Shortcut behavior</b><span>⌃⌥Space. Hold to talk, or press once to start and once to stop</span></div><select id="shortcut_mode"><option value="hold">Hold to talk</option><option value="toggle">Press to toggle</option></select></div>
 <div class="row"><div><b>Hands-free “Hey Jarvis”</b><span>Off by default. When on, Jarvis listens through the mic all the time, but only a small model on this Mac hears it. Nothing is recorded, saved or sent until it hears “Hey Jarvis”. Uses a little CPU. Needs Microphone permission. Takes effect within a few seconds.</span></div><label class="sw"><input type="checkbox" id="hotword"><i></i></label></div>
+<div class="row"><div><b>Hey Jarvis sensitivity</b><span>Higher hears you more easily but may wake by mistake. Default 0.70. The Action log shows the live scores under “hotword”.</span></div><input type="range" id="hotword_sensitivity" min="0.1" max="0.95" step="0.05"></div>
 <div class="row"><div><b>Show the Jarvis box</b><span>The small card with your words, the steps and answers</span></div><label class="sw"><input type="checkbox" id="show_overlay"><i></i></label></div>
 <div class="row"><div><b>Learn shortcuts</b><span>Repeat asks like “Spotify left, Chrome right” then run with no AI</span></div><label class="sw"><input type="checkbox" id="learn_shortcuts"><i></i></label></div></div></section>
 <section id="voice" hidden><h2>Voice</h2><div class="card">
@@ -51,7 +52,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <script>
 const T=new URLSearchParams(location.search).get('t');const $=i=>document.getElementById(i);
 const api=(p,b)=>fetch(p+'?t='+T,b?{method:'POST',headers:{'X-Token':T},body:JSON.stringify(b)}:{headers:{'X-Token':T}}).then(r=>r.json());
-const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','hotword'];
+const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','hotword','hotword_sensitivity'];
 function go(p){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==p);document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));if(p==='log')loadLog();if(p==='learned')load()}
 document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>go(a.dataset.p));
 const pill=(el,ok)=>{el.className='pill '+(ok?'ok':'no');el.textContent=ok?'saved':'missing'};
