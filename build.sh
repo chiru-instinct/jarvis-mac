@@ -16,7 +16,7 @@ echo "Using $($PY --version)"
 [ -d .venv ] || $PY -m venv .venv
 .venv/bin/pip install -q --upgrade pip
 .venv/bin/pip install -q -r requirements.txt
-.venv/bin/python -m unittest tests.test_safety tests.test_browser >/dev/null 2>&1 && echo "Safety tests pass." || { echo "Safety tests failed, stopping."; exit 1; }
+.venv/bin/python -m unittest tests.test_safety tests.test_browser tests.test_audio >/dev/null 2>&1 && echo "Safety tests pass." || { echo "Safety tests failed, stopping."; exit 1; }
 
 APP="$HOME/Applications/Jarvis.app"
 mkdir -p "$HOME/Applications"; pkill -f "jarvis_mac" 2>/dev/null || true
