@@ -15,7 +15,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 .sw{position:relative;width:40px;height:24px}.sw input{display:none}.sw i{position:absolute;inset:0;background:rgba(120,120,128,.35);border-radius:99px;transition:.15s}.sw i:after{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;border-radius:50%;background:#fff;transition:.15s}.sw input:checked+i{background:#30d158}.sw input:checked+i:after{transform:translateX(16px)}
 .banner{background:rgba(10,132,255,.12);border-radius:12px;padding:12px 16px;margin-bottom:16px}
 </style></head><body>
-<nav><h1>Jarvis</h1><a data-p="setup" class="on">Setup</a><a data-p="general">General</a><a data-p="voice">Voice</a><a data-p="safety">Safety</a><a data-p="learned">Routines</a><a data-p="log">Action log</a><a data-p="about">About</a></nav>
+<nav><h1>Jarvis</h1><a data-p="setup" class="on">Setup</a><a data-p="general">General</a><a data-p="voice">Voice</a><a data-p="phone">Phone</a><a data-p="safety">Safety</a><a data-p="learned">Routines</a><a data-p="log">Action log</a><a data-p="about">About</a></nav>
 <main>
 <section id="setup"><h2>Setup</h2><div class="banner" id="sb">Add both keys and allow the permissions below. Then hold ⌃ ⌥ Space and talk.</div>
 <div class="card">
@@ -39,6 +39,16 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <div class="row"><div><b>Gemini Live model</b><span>Change only if Google renames it</span></div><input type="text" id="gemini_model"></div>
 <div class="row"><div><b>Vision model</b><span>Used when the brain asks about your screen</span></div><input type="text" id="gemini_vision_model"></div>
 <div class="row"><div><b>DeepSeek model</b><span>deepseek-chat is the fast default</span></div><input type="text" id="deepseek_model"></div></div></section>
+<section id="phone" hidden><h2>Phone</h2><p class="note">Control Jarvis and see this Mac's screen from your iPhone, over your own private Tailscale network. Off by default. No cloud relay: your phone talks straight to this Mac. Anyone with the token can run commands on this Mac (the same safety blocks and delete confirmations apply), so keep it private.</p><div class="card">
+<div class="row"><div><b>Allow my iPhone to connect</b><span>Starts a small private server on this Mac, on your Tailscale address only.</span></div><label class="sw"><input type="checkbox" id="remote_enabled"><i></i></label></div>
+<div class="row"><div><b>Status</b><span id="rstat">Off</span></div></div>
+<div class="row"><div><b>Allow viewing my screen from the phone</b><span>The Jarvis card shows 👁 while the phone is looking. Needs Screen Recording permission.</span></div><label class="sw"><input type="checkbox" id="remote_screen"><i></i></label></div>
+<div class="row"><div><b>Who can reach it</b><span>Tailscale only is safest. “Same Wi-Fi too” also listens on your home network (no encryption there).</span></div><select id="remote_bind"><option value="tailscale">Tailscale only</option><option value="lan">Tailscale and same Wi-Fi</option></select></div></div>
+<div class="card" id="rtok" hidden>
+<div class="row"><div><b>Token</b><span>Secret password for your phone. Never send it in chat.</span><span id="tokv" style="font-family:ui-monospace,monospace;word-break:break-all"></span></div><div><button class="g" id="tokshow">Show</button> <button class="g" id="tokcopy">Copy token</button></div></div>
+<div class="row"><div><b>Phone page address</b><span id="raddr" style="word-break:break-all"></span></div><button class="g" id="pagecopy">Copy address</button></div>
+<div class="row"><div><b>Shortcut address</b><span id="rapi" style="word-break:break-all"></span></div><button class="g" id="apicopy">Copy</button></div>
+<div class="row"><div><b>New token</b><span>Use this if you think the token leaked. Your phone will need the new one.</span></div><button class="g" id="tokren">Make a new token</button></div></div></section>
 <section id="safety" hidden><h2>Safety</h2><p class="note">Always blocked, cannot be turned off: sudo, disk erase, shutdown or reboot, deleting your home folder, Documents, Desktop, Downloads, Library or any system folder, piping the internet into a shell, keychain dumps. No telemetry: nothing is sent anywhere except your voice and screen frames to Gemini and task text to DeepSeek.</p><div class="card">
 <div class="row"><div><b>Allow continuous screen watching</b><span>Off by default. When off, Jarvis only looks at your screen for one frame when you ask a question about it. When on, “watch my screen” streams a frame to Gemini every second until you say stop.</span></div><label class="sw"><input type="checkbox" id="watch_continuously"><i></i></label></div>
 <div class="row"><div><b>Ask before deleting</b><span>Only for deletes and overwriting a file. Shows a card and asks out loud. Say yes or no, or click.</span></div><label class="sw"><input type="checkbox" id="ask_before_destructive"><i></i></label></div></div></section>
@@ -50,8 +60,8 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <script>
 const T=new URLSearchParams(location.search).get('t');const $=i=>document.getElementById(i);
 const api=(p,b)=>fetch(p+'?t='+T,b?{method:'POST',headers:{'X-Token':T},body:JSON.stringify(b)}:{headers:{'X-Token':T}}).then(r=>r.json());
-const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously'];
-function go(p){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==p);document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));if(p==='log')loadLog();if(p==='learned')load()}
+const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','remote_enabled','remote_screen','remote_bind'];
+function go(p){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==p);document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));if(p==='log')loadLog();if(p==='phone')loadRemote();if(p==='learned')load()}
 document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>go(a.dataset.p));
 const pill=(el,ok)=>{el.className='pill '+(ok?'ok':'no');el.textContent=ok?'saved':'missing'};
 async function load(){const c=await api('/settings');F.forEach(k=>{const e=$(k);if(e.type==='checkbox')e.checked=!!c[k];else e.value=c[k]});
@@ -64,5 +74,16 @@ $('savekeys').onclick=async()=>{const b={};['gemini_key','deepseek_key'].forEach
 document.querySelectorAll('[data-pane]').forEach(b=>b.onclick=()=>api('/control',{do:'open_permissions',pane:b.dataset.pane}));
 $('fg').onclick=async()=>{await api('/control',{do:'forget_shortcuts'});load()};
 async function loadLog(){const l=await api('/log');$('lg').innerHTML=l.length?l.map(r=>'<tr><td>'+r.time+'</td><td>'+r.kind+'</td><td>'+r.outcome+'</td><td>'+r.detail.replace(/</g,'&lt;')+'</td></tr>').join(''):'<tr><td>Nothing yet</td></tr>'}
+
+let RI={};const cp=t=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy')}catch(e){}a.remove()};
+async function loadRemote(){RI=await api('/remote');$('rtok').hidden=!RI.enabled;
+ $('rstat').textContent=!RI.enabled?'Off':RI.error?RI.error:!RI.running?'Starting…':RI.tailscale_ip?'On. Listening on '+RI.bound+' (Tailscale).':'On, but Tailscale is not running on this Mac, so your phone cannot reach it yet. Open Tailscale and sign in.';
+ $('raddr').textContent=RI.enabled?RI.page.replace(/#.*/,'#…token'):'';$('rapi').textContent=RI.api||'';
+ if($('tokv').dataset.shown!=='1')$('tokv').textContent=RI.enabled?'••••••••':''}
+$('tokshow').onclick=()=>{const s=$('tokv').dataset.shown==='1';$('tokv').dataset.shown=s?'':'1';$('tokv').textContent=s?'••••••••':RI.token;$('tokshow').textContent=s?'Show':'Hide'};
+$('tokcopy').onclick=()=>cp(RI.token);$('pagecopy').onclick=()=>cp(RI.page);$('apicopy').onclick=()=>cp(RI.api);
+$('tokren').onclick=async()=>{await api('/control',{do:'remote_new_token'});$('tokv').dataset.shown='';loadRemote()};
+$('remote_enabled').addEventListener('change',()=>setTimeout(loadRemote,2500));$('remote_bind').addEventListener('change',()=>setTimeout(loadRemote,2500));
+setInterval(()=>{if(!$('phone').hidden)loadRemote()},4000);
 load();
 </script></body></html>
