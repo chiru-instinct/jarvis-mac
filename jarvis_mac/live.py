@@ -8,10 +8,9 @@ import threading
 import time
 import uuid
 
-import numpy as np
 import sounddevice as sd
 
-from . import brain, macos, settings, state, windows
+from . import audio, brain, macos, settings, state, windows
 
 IN_RATE, OUT_RATE, CHUNK = 16000, 24000, 1024
 TAIL = 0.6
@@ -59,6 +58,7 @@ class Engine:
         self.live = False
         self.vision = False
         self.mute_until = 0.0
+        self.speaking = False
         self.headphones = False
         self.last_calls = []
         self.pending = None   # {"id", "event", "answer"}
@@ -226,25 +226,22 @@ class Engine:
     def _start_mic(self):
         if self.mic:
             return
-        loop = self.loop
-
-        def cb(indata, frames, t, status):
-            data = bytes(indata)
-            try:
-                a = np.frombuffer(data, dtype=np.int16).astype(np.float32)
-                state.S["level"] = float(min(1.0, np.sqrt(np.mean(a * a)) / 6000))
-            except Exception:
-                pass
-            q = self.mic_q
-            if q is not None:
-                loop.call_soon_threadsafe(lambda: q.put_nowait(data) if not q.full() else None)
-
-        try:
-            self.mic = sd.RawInputStream(samplerate=IN_RATE, channels=1, dtype="int16", blocksize=CHUNK, callback=cb)
-            self.mic.start()
-        except Exception as e:
+        self.mic = audio.Mic(self._mic_frame, self._mic_level, speakers=not self.headphones)
+        if not self.mic.start():
             self.mic = None
-            state.update(error="Microphone failed: " + str(e)[:150] + ". Allow Microphone for Jarvis in System Settings > Privacy & Security.")
+
+    def _mic_frame(self, data: bytes):
+        q = self.mic_q
+        if q is None:
+            return
+        loop = self.loop
+        loop.call_soon_threadsafe(lambda: q.put_nowait(data) if not q.full() else None)
+
+    def _mic_level(self, level: float):
+        try:
+            state.S["level"] = float(min(1.0, level / 6000))
+        except Exception:
+            pass
 
     def _stop_mic(self):
         m, self.mic = self.mic, None
@@ -252,7 +249,6 @@ class Engine:
         if m:
             try:
                 m.stop()
-                m.close()
             except Exception:
                 pass
 
@@ -269,8 +265,12 @@ class Engine:
             chunk = await self.mic_q.get()
             if not self.listening:
                 continue
-            if not self.headphones and time.monotonic() < self.mute_until:
-                continue
+            self.speaking = time.monotonic() < self.mute_until
+            if self.speaking:
+                # Jarvis's own voice is still playing. In Live conversation never send it back: that is what made Jarvis
+                # answer itself. With speakers, hold-to-talk drops it too; with headphones it still lets you interrupt.
+                if self.live or not self.headphones:
+                    continue
             await self.session.send_realtime_input(audio=types.Blob(data=chunk, mime_type=f"audio/pcm;rate={IN_RATE}"))
 
     async def _play(self):
@@ -278,7 +278,9 @@ class Engine:
         while True:
             data = await self.out_q.get()
             self.mute_until = max(self.mute_until, time.monotonic() + len(data) / 2 / OUT_RATE + TAIL)
-            if self.speaker:
+            m = self.mic
+            if not (m is not None and m.speak(data)) and self.speaker:
+                # No echo-cancelling engine: play through sounddevice as before.
                 await loop.run_in_executor(None, self.speaker.write, data)
             self.mute_until = max(self.mute_until, time.monotonic() + TAIL)
 
