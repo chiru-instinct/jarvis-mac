@@ -20,8 +20,6 @@ DEFAULTS = {
     "ask_before_destructive": True,
     "learn_shortcuts": True,
     "watch_continuously": False,   # allow "watch my screen" (a frame every second until you stop it)
-    "hotword": False,              # hands-free "Hey Jarvis" (local detection, uses the mic all the time)
-    "hotword_sensitivity": 0.7,    # 0.1 to 0.95, higher hears "Hey Jarvis" more easily (and misfires more)
     "show_overlay": True,
     "overlay_corner": "top-left",
     "headphones": "auto",          # auto | yes | no
