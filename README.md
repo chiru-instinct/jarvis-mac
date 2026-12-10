@@ -8,7 +8,7 @@ Your whole Mac, one sentence away. A menu-bar voice assistant: hold **⌃ ⌥ Sp
 
 Inspired by **atticus-mac** by SaarthurR (MIT). This is a from-scratch Python app. No code is copied; the product ideas (menu-bar app, hold-to-talk shortcut, window arrangement, learned shortcuts, routines, ask-before-destructive, hard safety blocks) are credited to it.
 
-> Status: version 0.1.0, first working core. It was written without a Mac to test on, so expect small bugs on first run. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and what comes next.
+> Status: version 0.5.0. It was written without a Mac to test on, so expect small bugs on first run. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and what comes next.
 
 ## Install (macOS 13 or later, including macOS 27)
 
@@ -43,11 +43,19 @@ You need Python 3.10 or newer (`brew install python` if the script asks).
 | "Click the Send button." | Reads the app's UI and clicks it. |
 | "When I say focus mode, close Slack and open my to-do list." | Saves a routine. Say "focus mode" later. |
 | "Watch my screen." | Streams the screen to Gemini until you say stop. |
+| "Open Hacker News and click the top story." | Reads the page, then clicks it in your browser (Settings > Browser). |
 
 Menu bar: Talk, Live conversation (hands-free, mic stays open), Stop everything, Settings, Action log.
 
 ## Phone (iPhone control and screen view)
 Off by default. In Settings > Phone you can let your iPhone talk to Jarvis over your own Tailscale network: a chat page you add to your Home Screen, a live view of the Mac screen, and an iOS Shortcut (Dictate Text, then the text goes to the Mac) so you can say "Jarvis" and give a voice command. Full step-by-step setup: [docs/PHONE.md](docs/PHONE.md). Needs a secret token (shown only in the Mac Settings), listens on your Tailscale address only, and applies the same safety blocks and delete confirmations. No cloud relay.
+
+## Browser (Brave, Chrome, Edge)
+Off by default. In Settings > Browser, turn on **Let Jarvis control the browser** and tap **Open browser for Jarvis**. Jarvis then works the browser over the Chrome DevTools protocol, the same protocol the MCP browser servers use, built into the app so there is no Node or npx to install. Tools: `browser_tabs`, `browser_open`, `browser_switch`, `browser_close_tab`, `browser_nav` (back, forward, reload), `browser_read` (page text plus a numbered list of links, buttons and fields), `browser_click`, `browser_fill`, `browser_wait`, `browser_eval`.
+
+It opens the browser with its own profile folder (`~/.jarvis-mac/browser-profile`), so sign in to your sites once there and Jarvis stays signed in. **My everyday profile** is an option in Settings, but current Chrome and Brave usually ignore the debug port on the everyday profile on purpose, to keep your cookies away from debug sessions, and the browser has to be quit first. The Jarvis profile avoids both problems.
+
+The debug port listens on 127.0.0.1 only. While it is on, any program on this Mac that can read the port can drive that browser profile, so turn it off when you are not using it. That is why the separate profile is the default: it holds only the logins you choose to give it. If the browser is not connected, reading a page falls back to AppleScript (`browser_js`, `page_text`), which needs View > Developer > Allow JavaScript from Apple Events in Brave or Chrome.
 
 ## Safety
 
@@ -67,6 +75,7 @@ mic -> Gemini Live (voice) -> do_task("arrange windows...") -> DeepSeek tool loo
 - `jarvis_mac/live.py` Gemini Live session, audio, hold-to-talk.
 - `jarvis_mac/brain.py` DeepSeek tool loop, instant commands, learned shortcuts, routines.
 - `jarvis_mac/macos.py` the Mac tools (windows, files, calendar, UI clicking, ...).
+- `jarvis_mac/browser.py` browser tools over the Chrome DevTools protocol (tabs, read, click, fill, wait).
 - `jarvis_mac/safety.py` hard blocks and ask-first rules (unit tested in `tests/`).
 - `jarvis_mac/ui/` the overlay and settings pages. `jarvis_mac/app.py` the menu-bar app.
 
