@@ -85,6 +85,15 @@ class T(unittest.TestCase):
         c, b = call(18765, "/api/voice?format=text", raw=b"x" * 2000, ctype="audio/m4a")
         self.assertEqual(b.decode(), "Did open notes")
 
+    def test_command_text_forms(self):
+        f = remote.command_text
+        self.assertEqual(f(b'{"text": "open notes"}', "application/json", {}), "open notes")
+        self.assertEqual(f(b"open notes", "text/plain", {}), "open notes")
+        self.assertEqual(f(b"text=open+notes", "application/x-www-form-urlencoded", {}), "open notes")
+        self.assertEqual(f(b"", "", {"text": ["open notes"]}), "open notes")
+        self.assertEqual(f(b'"open notes"', "application/json", {}), "open notes")
+        self.assertEqual(f(b"", "", {}), "")
+
     def test_multipart(self):
         body = b'--XX\r\nContent-Disposition: form-data; name="file"; filename="a.m4a"\r\nContent-Type: audio/m4a\r\n\r\n' + b"A" * 900 + b"\r\n--XX--\r\n"
         self.assertEqual(remote.parse_multipart("multipart/form-data; boundary=XX", body), b"A" * 900)
