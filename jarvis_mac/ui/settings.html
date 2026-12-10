@@ -15,7 +15,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 .sw{position:relative;width:40px;height:24px}.sw input{display:none}.sw i{position:absolute;inset:0;background:rgba(120,120,128,.35);border-radius:99px;transition:.15s}.sw i:after{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;border-radius:50%;background:#fff;transition:.15s}.sw input:checked+i{background:#30d158}.sw input:checked+i:after{transform:translateX(16px)}
 .banner{background:rgba(10,132,255,.12);border-radius:12px;padding:12px 16px;margin-bottom:16px}
 </style></head><body>
-<nav><h1>Jarvis</h1><a data-p="setup" class="on">Setup</a><a data-p="general">General</a><a data-p="voice">Voice</a><a data-p="phone">Phone</a><a data-p="safety">Safety</a><a data-p="learned">Routines</a><a data-p="log">Action log</a><a data-p="about">About</a></nav>
+<nav><h1>Jarvis</h1><a data-p="setup" class="on">Setup</a><a data-p="general">General</a><a data-p="voice">Voice</a><a data-p="phone">Phone</a><a data-p="browser">Browser</a><a data-p="safety">Safety</a><a data-p="learned">Routines</a><a data-p="log">Action log</a><a data-p="about">About</a></nav>
 <main>
 <section id="setup"><h2>Setup</h2><div class="banner" id="sb">Add both keys and allow the permissions below. Then hold ⌃ ⌥ Space and talk.</div>
 <div class="card">
@@ -50,6 +50,15 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <div class="row"><div><b>Phone page address</b><span id="raddr" style="word-break:break-all"></span></div><button class="g" id="pagecopy">Copy address</button></div>
 <div class="row"><div><b>Shortcut address</b><span id="rapi" style="word-break:break-all"></span></div><button class="g" id="apicopy">Copy</button></div>
 <div class="row"><div><b>New token</b><span>Use this if you think the token leaked. Your phone will need the new one.</span></div><button class="g" id="tokren">Make a new token</button></div></div></section>
+<section id="browser" hidden><h2>Browser</h2><p class="note">Lets Jarvis read and drive your browser: tabs, clicking, filling forms, waiting for pages. It uses the Chrome DevTools protocol, the same protocol the MCP browser servers use, built into the app so nothing extra is needed. Off by default.</p><div class="card">
+<div class="row"><div><b>Let Jarvis control the browser</b><span>Off by default. Brave, Chrome and Edge.</span></div><label class="sw"><input type="checkbox" id="browser_cdp"><i></i></label></div>
+<div class="row"><div><b>Browser</b><span>Which app Jarvis drives.</span></div><select id="browser_app"><option>Brave Browser</option><option>Google Chrome</option><option>Microsoft Edge</option></select></div>
+<div class="row"><div><b>Profile</b><span>The Jarvis profile is a separate browser window with its own logins: sign in once there. Your everyday profile already has your logins, but current Chrome and Brave often ignore the debug port on it on purpose (it protects your cookies), and the browser has to be closed first.</span></div><select id="browser_profile"><option value="jarvis">Jarvis profile (recommended)</option><option value="mine">My everyday profile</option></select></div>
+<div class="row"><div><b>Debug port</b><span>Only this Mac can reach it (127.0.0.1). Change it only if 9222 is taken.</span></div><input type="text" id="browser_port"></div>
+<div class="row"><div><b>Status</b><span id="bstat">Off</span></div><button class="g" id="blaunch">Open browser for Jarvis</button></div></div>
+<div class="card">
+<div class="row"><div><b>Terminal command</b><span>Same thing by hand, if the button does not work.</span><span id="bcmd" style="font-family:ui-monospace,monospace;word-break:break-all"></span></div><button class="g" id="bcopy">Copy</button></div>
+<div class="row"><div><b>If the browser is not connected</b><span>Jarvis falls back to AppleScript to read a page. That needs View &gt; Developer &gt; Allow JavaScript from Apple Events in Brave or Chrome.</span></div></div></div></section>
 <section id="safety" hidden><h2>Safety</h2><p class="note">Always blocked, cannot be turned off: sudo, disk erase, shutdown or reboot, deleting your home folder, Documents, Desktop, Downloads, Library or any system folder, piping the internet into a shell, keychain dumps. No telemetry: nothing is sent anywhere except your voice and screen frames to Gemini and task text to DeepSeek.</p><div class="card">
 <div class="row"><div><b>Allow continuous screen watching</b><span>Off by default. When off, Jarvis only looks at your screen for one frame when you ask a question about it. When on, “watch my screen” streams a frame to Gemini every second until you say stop.</span></div><label class="sw"><input type="checkbox" id="watch_continuously"><i></i></label></div>
 <div class="row"><div><b>Ask before deleting</b><span>Only for deletes and overwriting a file. Shows a card and asks out loud. Say yes or no, or click.</span></div><label class="sw"><input type="checkbox" id="ask_before_destructive"><i></i></label></div></div></section>
@@ -61,8 +70,8 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <script>
 const T=new URLSearchParams(location.search).get('t');const $=i=>document.getElementById(i);
 const api=(p,b)=>fetch(p+'?t='+T,b?{method:'POST',headers:{'X-Token':T},body:JSON.stringify(b)}:{headers:{'X-Token':T}}).then(r=>r.json());
-const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','remote_enabled','remote_screen','remote_bind','transcribe_model'];
-function go(p){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==p);document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));if(p==='log')loadLog();if(p==='phone')loadRemote();if(p==='learned')load()}
+const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','remote_enabled','remote_screen','remote_bind','transcribe_model','browser_cdp','browser_app','browser_profile','browser_port'];
+function go(p){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==p);document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));if(p==='log')loadLog();if(p==='phone')loadRemote();if(p==='browser')loadBrowser();if(p==='learned')load()}
 document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>go(a.dataset.p));
 const pill=(el,ok)=>{el.className='pill '+(ok?'ok':'no');el.textContent=ok?'saved':'missing'};
 async function load(){const c=await api('/settings');F.forEach(k=>{const e=$(k);if(e.type==='checkbox')e.checked=!!c[k];else e.value=c[k]});
@@ -85,6 +94,13 @@ $('tokshow').onclick=()=>{const s=$('tokv').dataset.shown==='1';$('tokv').datase
 $('tokcopy').onclick=()=>cp(RI.token);$('pagecopy').onclick=()=>cp(RI.page);$('apicopy').onclick=()=>cp(RI.api);
 $('tokren').onclick=async()=>{await api('/control',{do:'remote_new_token'});$('tokv').dataset.shown='';loadRemote()};
 $('remote_enabled').addEventListener('change',()=>setTimeout(loadRemote,2500));$('remote_bind').addEventListener('change',()=>setTimeout(loadRemote,2500));
+let BI={};
+async function loadBrowser(){BI=await api('/browser');
+ $('bstat').textContent=!BI.enabled?'Off':BI.connected?('Connected. '+BI.tabs+' tab'+(BI.tabs===1?'':'s')+' open'+(BI.loopback_only===false?' - WARNING: the debug port is reachable from the network. Close the browser.':'')+'.'):'On, but the browser is not open with the debug port yet. Tap the button below.';
+ $('bcmd').textContent=BI.command||''}
+$('blaunch').onclick=async()=>{$('bstat').textContent='Opening…';const r=await api('/control',{do:'browser_launch',quit:BI.profile==='mine'});$('bstat').textContent=r.message||'No answer.';setTimeout(loadBrowser,1500)};
+$('bcopy').onclick=()=>cp($('bcmd').textContent);
 setInterval(()=>{if(!$('phone').hidden)loadRemote()},4000);
+setInterval(()=>{if(!$('browser').hidden)loadBrowser()},4000);
 load();
 </script></body></html>
