@@ -20,6 +20,10 @@ DEFAULTS = {
     "ask_before_destructive": True,
     "learn_shortcuts": True,
     "watch_continuously": False,   # allow "watch my screen" (a frame every second until you stop it)
+    "remote_enabled": False,       # control and view this Mac from your iPhone over Tailscale (Settings > Phone)
+    "remote_bind": "tailscale",    # tailscale | lan
+    "remote_port": 8765,
+    "remote_screen": True,         # allow the phone to view the screen
     "show_overlay": True,
     "overlay_corner": "top-left",
     "headphones": "auto",          # auto | yes | no
