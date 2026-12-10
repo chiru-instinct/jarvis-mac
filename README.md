@@ -46,13 +46,16 @@ You need Python 3.10 or newer (`brew install python` if the script asks).
 
 Menu bar: Talk, Live conversation (hands-free, mic stays open), Stop everything, Settings, Action log.
 
+## Phone (iPhone control and screen view)
+Off by default. In Settings > Phone you can let your iPhone talk to Jarvis over your own Tailscale network: a chat page you add to your Home Screen, a live view of the Mac screen, and an iOS Shortcut so you can say "Jarvis" and give a voice command. Full step-by-step setup: [docs/PHONE.md](docs/PHONE.md). Needs a secret token (shown only in the Mac Settings), listens on your Tailscale address only, and applies the same safety blocks and delete confirmations. No cloud relay.
+
 ## Safety
 
 - **Always blocked, cannot be turned off:** sudo, disk erase, shutdown or reboot, deleting your home folder, Documents, Desktop, Downloads, Library or any system folder, curl-into-a-shell, keychain dumps. This is checked on shell commands and inside AppleScript `do shell script`.
 - **Asks first, only for deletes:** removing files (rm, Trash), deleting a calendar event, emptying the Trash, throwing away git changes, uninstalling, and overwriting an existing file. Everything else (AppleScript, moving, calendar edits, typing, clicking) just runs. A card appears, Jarvis asks out loud, and you say yes or no, or click.
 - **Action log:** every command is written to `~/.jarvis-mac/actions.log`, blocked ones marked.
 - **Screen privacy:** the screen is never captured in the background. One frame (a downscaled JPEG, longest side 1600 pixels) is sent to Gemini only when you ask something about your screen. Continuous watching (1 frame per second, 1280 pixels) is off by default and needs the **Allow continuous screen watching** switch in Settings > Safety. While anything is captured, the Jarvis card shows a 👁 line. Stop everything, the ✕ button and ending the session turn watching off. Screenshots are deleted from disk right after use.
-- **No telemetry.** Voice goes to Gemini only while you hold the shortcut or Live conversation is on. Task text and tool results go to DeepSeek. Nothing else leaves your Mac.
+- **No telemetry.** Voice goes to Gemini only while you hold the shortcut or Live conversation is on. Task text and tool results go to DeepSeek. Nothing else leaves your Mac, unless you turn on Phone, which only serves your own phone over Tailscale.
 - Screen reading goes through Gemini, because DeepSeek cannot see images.
 
 ## How it works
