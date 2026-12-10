@@ -36,6 +36,9 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <section id="voice" hidden><h2>Voice</h2><div class="card">
 <div class="row"><div><b>Voice</b><span>Gemini Live voice</span></div><select id="voice"><option>Kore</option><option>Puck</option><option>Charon</option><option>Fenrir</option><option>Aoede</option><option>Leda</option><option>Orus</option><option>Zephyr</option></select></div>
 <div class="row"><div><b>Headphones</b><span>With speakers, the mic mutes while Jarvis talks so it does not hear itself</span></div><select id="headphones"><option value="auto">Detect</option><option value="yes">Headphones</option><option value="no">Speakers</option></select></div>
+<div class="row"><div><b>Echo cancellation</b><span>Uses macOS voice processing so the mic ignores what comes out of your speakers. Off uses the plain microphone.</span></div><select id="echo_cancel"><option value="auto">Mac echo cancellation</option><option value="off">Off</option></select></div>
+<div class="row"><div><b>Ignore background sound</b><span>Quiet frames go to Gemini as silence, so music, videos and room noise are not heard as speech.</span></div><label class="sw"><input type="checkbox" id="mic_gate"><i></i></label></div>
+<div class="row"><div><b>Sensitivity</b><span>0 means only a clear, close voice; 100 means anything. Lower it if Jarvis still reacts to music or a video.</span></div><input type="range" min="0" max="100" step="5" id="mic_sensitivity"></div>
 <div class="row"><div><b>Gemini Live model</b><span>Change only if Google renames it</span></div><input type="text" id="gemini_model"></div>
 <div class="row"><div><b>Vision model</b><span>Used when the brain asks about your screen</span></div><input type="text" id="gemini_vision_model"></div>
 <div class="row"><div><b>DeepSeek model</b><span>deepseek-chat is the fast default</span></div><input type="text" id="deepseek_model"></div></div></section>
@@ -70,7 +73,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <script>
 const T=new URLSearchParams(location.search).get('t');const $=i=>document.getElementById(i);
 const api=(p,b)=>fetch(p+'?t='+T,b?{method:'POST',headers:{'X-Token':T},body:JSON.stringify(b)}:{headers:{'X-Token':T}}).then(r=>r.json());
-const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','remote_enabled','remote_screen','remote_bind','transcribe_model','browser_cdp','browser_app','browser_profile','browser_port'];
+const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','remote_enabled','remote_screen','remote_bind','transcribe_model','echo_cancel','mic_gate','mic_sensitivity','browser_cdp','browser_app','browser_profile','browser_port'];
 function go(p){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==p);document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));if(p==='log')loadLog();if(p==='phone')loadRemote();if(p==='browser')loadBrowser();if(p==='learned')load()}
 document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>go(a.dataset.p));
 const pill=(el,ok)=>{el.className='pill '+(ok?'ok':'no');el.textContent=ok?'saved':'missing'};
