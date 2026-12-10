@@ -6,7 +6,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import macos, settings, state
+from . import browser, macos, settings, state  # browser registers the browser_* tools on macos.TOOLS
 
 SYSTEM = """You are the hands of Jarvis, a voice assistant on the user's Mac. You receive one request and do it with tools.
 Rules:
@@ -14,6 +14,7 @@ Rules:
 - To control an app's buttons: ui_dump first, then ui_click by name (or click by coordinates). For keyboard actions use press_key.
 - To read what is on the screen, call ask_screen with a question. You cannot see images yourself.
 - FINDER RULE (mandatory): for ANY Finder, file or folder task ("here", "this folder", "the selected files", "organize", "rename", "new folder", "move these", "show me what's in", etc.) call finder_context FIRST, before anything else. Use its folder as the working folder: for shell commands start with cd "<folder>" && ..., and use full paths for the selection. Never guess a folder like Desktop or Downloads unless the user named it. If no Finder window is open or the path is empty, call ask_screen to see which folder the user means, then act there. The deletion confirmation still applies.
+- BROWSER RULE: for anything in a browser (open a site, find something on a page, click, type, switch tabs) use the browser_* tools. Call browser_read first to get the page text and a numbered list of links, buttons and fields, then browser_click or browser_fill with the number in brackets (or the visible text). browser_js and page_text are the AppleScript fallback, use them only when the browser tools say the browser is not connected.
 - Dates are local time. Today is {today}. Use ISO times like 2026-12-10T16:30.
 - Some actions are blocked for safety (sudo, deleting system or home folders, disk tools). If a tool says blocked, stop and say so. Never try to get around it.
 - Only deleting (trash, rm, delete event) and overwriting an existing file ask the user first; everything else just runs, do not ask. Use trash instead of rm.
@@ -81,7 +82,7 @@ def _norm(s: str) -> str:
 _INSTANT_OPEN = re.compile(r"^(?:please )?(?:open|launch|start|switch to)\s+(?:the\s+)?([a-z0-9 .+&'-]{2,40}?)(?: app)?$", re.I)
 _INSTANT_QUIT = re.compile(r"^(?:please )?(?:quit|close|exit)\s+(?:the\s+)?([a-z0-9 .+&'-]{2,40}?)(?: app)?$", re.I)
 _INSTANT_CALC = re.compile(r"^(?:what(?:'s| is) )?([0-9 .+\-*/x^()%]+)\??$", re.I)
-_APP_ALIASES = {"chrome": "Google Chrome", "code": "Visual Studio Code", "vscode": "Visual Studio Code",
+_APP_ALIASES = {"chrome": "Google Chrome", "brave": "Brave Browser", "code": "Visual Studio Code", "vscode": "Visual Studio Code",
                 "terminal": "Terminal", "gmail": None}
 
 
