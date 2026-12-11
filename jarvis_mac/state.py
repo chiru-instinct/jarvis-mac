@@ -16,6 +16,10 @@ S = {
     "stamp": time.time(),
     "needs_setup": True,
     "seeing": "",          # "" | "a look" | "watching"
+    "jobs": 0,             # background tasks running
+    "job_list": [],        # short summaries for the card
+    "cpu": None,           # HUD, filled while Jarvis is busy
+    "battery": None,
 }
 
 
