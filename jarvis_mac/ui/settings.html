@@ -32,6 +32,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <div class="row"><div><b>Your name</b><span>Jarvis uses it when it talks to you</span></div><input type="text" id="user_name"></div>
 <div class="row"><div><b>Shortcut behavior</b><span>⌃⌥Space. Hold to talk, or press once to start and once to stop</span></div><select id="shortcut_mode"><option value="hold">Hold to talk</option><option value="toggle">Press to toggle</option></select></div>
 <div class="row"><div><b>Show the Jarvis box</b><span>The small card with your words, the steps and answers</span></div><label class="sw"><input type="checkbox" id="show_overlay"><i></i></label></div>
+<div class="row"><div><b>Keep the card on screen</b><span>Never hides itself. Without this the card goes a few seconds after an answer, unless you are clicking or typing in it.</span></div><label class="sw"><input type="checkbox" id="keep_card"><i></i></label></div>
 <div class="row"><div><b>Iron Man HUD</b><span>The card shows the arc reactor with CPU, battery and running tasks while Jarvis works.</span></div><label class="sw"><input type="checkbox" id="hud"><i></i></label></div>
 <div class="row"><div><b>Learn shortcuts</b><span>Repeat asks like “Spotify left, Chrome right” then run with no AI</span></div><label class="sw"><input type="checkbox" id="learn_shortcuts"><i></i></label></div></div></section>
 <section id="voice" hidden><h2>Voice</h2><div class="card">
@@ -78,16 +79,16 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <section id="learned" hidden><h2>Routines and learned shortcuts</h2><div class="card"><div class="row"><div><b>Routines</b><span>Say “when I say focus mode, close Slack and open my notes”. Then just say focus mode.</span></div></div><table id="rt"></table></div>
 <div class="card"><div class="row"><div><b>Learned shortcuts</b><span id="lc"></span></div><button class="g" id="fg">Forget all</button></div></div></section>
 <section id="log" hidden><h2>Action log</h2><p class="note">Every command Jarvis ran or refused. Also saved in ~/.jarvis-mac/actions.log</p><div class="card"><table id="lg"></table></div></section>
-<section id="about" hidden><h2>About</h2><div class="card"><div class="row"><div><b>Jarvis for Mac 0.1.0</b><span>Gemini Live voice, DeepSeek brain. Inspired by atticus-mac (MIT, SaarthurR). Works on macOS 13 and later, including macOS 27.</span></div></div></div></section>
+<section id="about" hidden><h2>About</h2><div class="card"><div class="row"><div><b id="av">Jarvis for Mac</b><span>Gemini Live voice, DeepSeek brain. Inspired by atticus-mac (MIT, SaarthurR). Works on macOS 13 and later, including macOS 27.</span></div></div></div></section>
 </main>
 <script>
 const T=new URLSearchParams(location.search).get('t');const $=i=>document.getElementById(i);
 const api=(p,b)=>fetch(p+'?t='+T,b?{method:'POST',headers:{'X-Token':T},body:JSON.stringify(b)}:{headers:{'X-Token':T}}).then(r=>r.json());
-const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','remote_enabled','remote_screen','remote_bind','transcribe_model','echo_cancel','mic_gate','mic_sensitivity','memory_on','hud','browser_cdp','browser_app','browser_profile','browser_port'];
+const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','remote_enabled','remote_screen','remote_bind','transcribe_model','echo_cancel','mic_gate','mic_sensitivity','memory_on','keep_card','hud','browser_cdp','browser_app','browser_profile','browser_port'];
 function go(p){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==p);document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));if(p==='log')loadLog();if(p==='phone')loadRemote();if(p==='browser')loadBrowser();if(p==='memory')loadMemory();if(p==='tasks')loadJobs();if(p==='learned')load()}
 document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>go(a.dataset.p));
 const pill=(el,ok)=>{el.className='pill '+(ok?'ok':'no');el.textContent=ok?'saved':'missing'};
-async function load(){const c=await api('/settings');F.forEach(k=>{const e=$(k);if(e.type==='checkbox')e.checked=!!c[k];else e.value=c[k]});
+async function load(){const c=await api('/settings');$('av').textContent='Jarvis for Mac '+(c.version||'');F.forEach(k=>{const e=$(k);if(e.type==='checkbox')e.checked=!!c[k];else e.value=c[k]});
  pill($('gk'),c.has_gemini_key);pill($('dk'),c.has_deepseek_key);$('sb').hidden=c.has_gemini_key&&c.has_deepseek_key;
  $('rt').innerHTML=c.routines.length?c.routines.map(n=>'<tr><td>'+n.replace(/</g,'&lt;')+'</td><td><button class="g" data-del="'+n.replace(/"/g,'')+'">Delete</button></td></tr>').join(''):'<tr><td>None yet</td></tr>';
  document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{await api('/control',{do:'delete_routine',name:b.dataset.del});load()});
