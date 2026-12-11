@@ -12,6 +12,8 @@ git pull
 swiftc -O probe/PanelProbe.swift -o /tmp/panelprobe && /tmp/panelprobe
 ```
 
+That is the whole build. One file, plain top-level code, so no Xcode project and no `-parse-as-library` flag. If you see `error: 'main' attribute cannot be used in a module that contains top-level code`, your checkout is the first, broken version: `git pull` again.
+
 A small dark panel appears with a text box.
 
 1. Click the box and type a few letters.
