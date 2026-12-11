@@ -2,6 +2,7 @@
 Gemini talks; for anything on the Mac it calls do_task(), which DeepSeek carries out (brain.py)."""
 import asyncio
 import json
+import os
 import re
 import subprocess
 import threading
@@ -17,6 +18,20 @@ TAIL = 0.6
 HEADPHONE_RE = re.compile(r"airpods|headphone|headset|buds|earphone|earbud|beats", re.I)
 YES_RE = re.compile(r"\b(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|confirm|proceed)\b", re.I)
 NO_RE = re.compile(r"\b(no|nope|don'?t|cancel|stop|never ?mind|abort)\b", re.I)
+
+CARD_LOG = os.path.join(settings.DIR, "card.log")
+
+
+def _card_log(msg: str):
+    """A few lines about the card, so a card that disappears can say who hid it."""
+    try:
+        os.makedirs(settings.DIR, exist_ok=True)
+        if os.path.exists(CARD_LOG) and os.path.getsize(CARD_LOG) > 200_000:
+            os.replace(CARD_LOG, CARD_LOG + ".1")
+        with open(CARD_LOG, "a") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+    except Exception:
+        pass
 
 SYSTEM = """You are Jarvis, a warm, quick voice assistant living in the user's Mac menu bar.{name}
 {memory}
@@ -75,6 +90,7 @@ class Engine:
         self.last_calls = []
         self.pending = None   # {"id", "event", "answer"}
         self.hide_timer = None
+        self.card_touch = 0.0   # last time he clicked or typed in the card
         self.overlay_url = ""
         self.lock = threading.Lock()
         self.turn_text = {"you": "", "jarvis": ""}
@@ -154,23 +170,62 @@ class Engine:
             self.hide_timer.cancel()
             self.hide_timer = None
 
+    # ----- the card must never vanish under his hands -----
+    def touch(self):
+        """He clicked or typed in the card. Cancel any pending hide."""
+        self.card_touch = time.time()
+        if self.hide_timer:
+            self.hide_timer.cancel()
+            self.hide_timer = None
+
     def hold(self, on: bool):
-        """The text box has the keyboard: keep the card up and never pull focus away from it."""
+        """The text box got or lost the keyboard. Focus in the card cancels a hide; a blur only
+        re-arms a slow one, because clicking the card can blur the box by itself."""
         if on:
-            if self.hide_timer:
-                self.hide_timer.cancel()
-                self.hide_timer = None
-        elif not self.live and not self.listening and state.get()["phase"] == "idle" and not self.pending:
-            self._hide_later(4)
+            self.touch()
+        else:
+            self._hide_later(6)
 
     def _hide_later(self, secs=7):
         if self.hide_timer:
             self.hide_timer.cancel()
-        if self.live or self.listening:
+            self.hide_timer = None
+        if settings.load().get("keep_card") or self.live or self.listening:
             return
-        self.hide_timer = threading.Timer(secs, lambda: (None if (self.live or self.listening or state.get()["phase"] != "idle" or self.pending) else windows.hide_overlay()))
+        self.hide_timer = threading.Timer(secs, self._maybe_hide)
         self.hide_timer.daemon = True
         self.hide_timer.start()
+
+    def _maybe_hide(self):
+        s = state.get()
+        keep = bool(settings.load().get("keep_card"))
+        busy = bool(s.get("card_busy"))
+        if windows.should_hide(keep=keep, live=self.live, listening=self.listening, phase=s["phase"],
+                               pending=self.pending, card_busy=busy, touched_at=self.card_touch):
+            _card_log("hide: timer, phase=" + s["phase"])
+            windows.hide_overlay()
+            return
+        if keep or self.live or self.listening or self.pending or busy or s["phase"] != "idle":
+            return
+        left = windows.QUIET_AFTER_TOUCH - (time.time() - self.card_touch) + 1.0
+        if left > 0:   # he was using it: look again once he has been quiet for a while
+            self.hide_timer = threading.Timer(left, self._maybe_hide)
+            self.hide_timer.daemon = True
+            self.hide_timer.start()
+
+    def show_card(self):
+        """From the menu: bring the card up without taking the keyboard from his app."""
+        self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self._show_card()))
+
+    async def _show_card(self):
+        self.touch()
+        self._show(restore=False)
+
+    def hide_card(self):
+        """From the menu: hide the card now, whatever the settings say."""
+        self.touch()
+        _card_log("hide: menu")
+        windows.hide_overlay()
 
     # ----- session -----
     async def _ensure_session(self):
