@@ -4,6 +4,11 @@ A second, separate web server (the local one used by the overlay never leaves 12
 Tailscale address (or 127.0.0.1 when Tailscale is not running), and every API call needs the secret token from
 Settings > Phone. There is no telemetry, no cloud relay and no account: your phone talks straight to your Mac.
 Commands run through the same DeepSeek loop as everything else, so the hard blocks and the delete confirmations apply.
+
+Separately from that switch, one listener always runs on 127.0.0.1:8765 for the native shell on this Mac (swift/).
+It never leaves the machine, it needs the same token on every call, and it is the only thing that runs when the phone
+link is off. The token is also written to ~/.jarvis-mac/token with 0600 permissions for the shell; the Keychain stays
+the long-term store.
 """
 import json
 import os
