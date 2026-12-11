@@ -102,15 +102,16 @@ $('talk').onclick=()=>api('/control',{do:'talk'});$('live').onclick=()=>api('/co
 // ---- the card takes the keyboard when you click it, and keeps it while you type ----
 const inp=$('in');
 function grab(){if(window.pywebview&&pywebview.api.grab)pywebview.api.grab()}
+function touch(){try{api('/control',{do:'touch'}).catch(()=>{})}catch(_){}}
 $('box').addEventListener('pointerdown',e=>{
- grab();
+ grab();touch();
  if(e.target.closest('button')||e.target.closest('input')||e.target.closest('#top'))return;
  setTimeout(()=>inp.focus(),50);
 });
-inp.addEventListener('focus',()=>{grab();api('/control',{do:'typing',on:true})});
-inp.addEventListener('blur',()=>api('/control',{do:'typing',on:false}));
-window.addEventListener('blur',()=>{if(document.activeElement===inp)inp.blur()});
+inp.addEventListener('focus',()=>{grab();touch();api('/control',{do:'typing',on:true}).catch(()=>{})});
+inp.addEventListener('blur',()=>api('/control',{do:'typing',on:false}).catch(()=>{}));
 inp.addEventListener('keydown',e=>{
+ touch();
  if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();const t=e.target.value.trim();if(t){api('/say',{text:t});e.target.value=''}}
  else if(e.key==='Escape'){api('/control',{do:'stop'})}
 });
