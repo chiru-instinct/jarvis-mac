@@ -3,6 +3,15 @@
 ## Round 1 (this release, 0.1.0)
 Menu-bar app, hold-to-talk or toggle shortcut, Gemini Live voice with barge-in, DeepSeek brain with 28 Mac tools, overlay card with live steps, Settings window (keys in Keychain, permissions, voice, safety, routines, action log), window arrangement across displays, Spotlight file search, Calendar / Reminders / Notes, UI reading and clicking through Accessibility, screen look and screen watch (Gemini), instant no-AI commands, learned shortcuts, routines, ask-before-destructive with voice and click answers, hard safety blocks, background tasks, action log.
 
+## 0.6.4
+- The DeepSeek tool loop runs until the request is done. The old fixed budget of 14 model turns, which ended with "I took too many steps and stopped. Tell me if you want me to continue", is gone. A long task is no longer a reason to stop.
+- It may only stop before the end for one of four reasons, and it says which out loud: a tool was blocked for safety, you said no to a confirmation, the same action failed twice with the same error, or it needs a fact only you have.
+- Long stretches are continued instead of ended: every 40 turns it is told to keep going with the work so far, up to 240 turns and 15 minutes for one request.
+- If it ends by asking whether to continue, it is told to carry on and keeps working (up to three times).
+- Runaway guard: the same action returning the same result three times in a row stops it with a plain report, as do the 240-turn and 15-minute ceilings. Nothing in the safety rules changed.
+- The card shows a live "Step N - M actions" line, so a long task looks alive instead of frozen.
+- Card window code is untouched: no drag, no typing.
+
 ## Reverted
 - 0.6.1 and 0.6.2 tried to make the card draggable (a grip that moved the window) and typeable (making the frameless window able to become key). Neither worked on the real Mac: typing never landed, and then clicking the card made it disappear. Both are reverted. 0.6.3 is the 0.6.0 code with the version number moved, so memory, background tasks and the Iron Man look are exactly as they were in 0.6.0.
 - What a next attempt needs: test the window behaviour on the Mac itself before pushing, one change at a time, starting with a plain movable window and the text box, and nothing that can hide the card.
