@@ -1,10 +1,28 @@
 """Overlay and settings windows run as small child processes (pywebview), so the menu bar keeps the main thread."""
 import subprocess
 import sys
-import threading
 import time
 
 _procs = {}
+
+QUIET_AFTER_TOUCH = 25.0   # a click or a keystroke keeps the card up this long
+
+
+def should_hide(keep: bool, live: bool, listening: bool, phase: str, pending, card_busy: bool,
+                touched_at: float, now: float = None) -> bool:
+    """The one place that decides whether the card may disappear.
+
+    A click or a keystroke in the card always wins: the card may only go when nothing is
+    happening, nobody is talking, and nobody has touched it for a while.
+    """
+    now = time.time() if now is None else now
+    if keep or live or listening or pending or card_busy:
+        return False
+    if phase != "idle":
+        return False
+    if now - (touched_at or 0.0) < QUIET_AFTER_TOUCH:
+        return False
+    return True
 
 
 def _front_app() -> str:
