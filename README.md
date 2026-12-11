@@ -43,9 +43,22 @@ You need Python 3.10 or newer (`brew install python` if the script asks).
 | "Click the Send button." | Reads the app's UI and clicks it. |
 | "When I say focus mode, close Slack and open my to-do list." | Saves a routine. Say "focus mode" later. |
 | "Watch my screen." | Streams the screen to Gemini until you say stop. |
+| "Remember I prefer Brave." / "What do you remember about my printer?" | Saves it to local memory, or searches it. Settings > Memory shows and clears everything. |
+| "Research standing desks and tell me when you are done." | Runs it in the background and speaks the result when it finishes. Settings > Tasks shows the jobs. |
 | "Open Hacker News and click the top story." | Reads the page, then clicks it in your browser (Settings > Browser). |
 
 Menu bar: Talk, Live conversation (hands-free, mic stays open), Stop everything, Settings, Action log.
+
+## Memory
+Jarvis keeps a small memory on your Mac, so you stop repeating yourself: preferences and facts you told it ("remember I prefer Brave"), plus a one-line record of what you asked and what happened. Ask "what do you remember about my printer" and it searches that.
+
+It is one file, `~/.jarvis-mac/memory.json`, capped at 400 entries (old task records are dropped first), never sent anywhere except in the prompt for the task at hand. Settings > Memory lists everything, with Delete on each row, a box to add a fact by hand, and Clear memory. Turn off **Remember finished requests** if you only want the things you explicitly tell it.
+
+## Background tasks
+Say "research standing desks and tell me when you are done" and it keeps going while you work: the card shows how many tasks are running, Jarvis speaks the result when it finishes, and Settings > Tasks lists running and finished jobs with what they found. Ask "what did the desk research find" and it reads it back.
+
+## The look
+The card is an arc reactor: rings that turn while it thinks, a core that brightens with your voice, and a HUD strip with CPU, battery and running tasks while Jarvis works. Settings > General > Iron Man HUD turns the strip off.
 
 ## Voice and what it hears
 Hold-to-talk is the default: the microphone opens while you hold **⌃ ⌥ Space** and closes when you let go, so nothing is streamed the rest of the time. Live conversation is the mode that listens continuously, and it stays off until you turn it on.
