@@ -53,8 +53,6 @@ class Server:
                     cfg["has_deepseek_key"] = bool(settings.get_key("deepseek"))
                     cfg["routines"] = [v["name"] for v in brain.routines().values()]
                     cfg["shortcuts"] = list(brain.load_shortcuts().keys())
-                    from . import __version__
-                    cfg["version"] = __version__
                     return self._ok(cfg)
                 if path == "/log":
                     return self._ok(settings.read_log())
@@ -115,14 +113,6 @@ class Server:
                         getattr(e, "open_settings", lambda: None)()
                     elif d == "close":
                         windows.hide_overlay()
-                    elif d == "typing":
-                        on = bool(body.get("on"))
-                        state.update(card_busy=on)
-                        getattr(e, "hold", lambda on: None)(on)
-                    elif d == "touch":
-                        getattr(e, "touch", lambda: None)()
-                    elif d == "show_card":
-                        getattr(e, "show_card", lambda: None)()
                     elif d == "open_permissions":
                         pane = body.get("pane", "Privacy_Microphone")
                         subprocess.Popen(["open", f"x-apple.systempreferences:com.apple.preference.security?{pane}"])
