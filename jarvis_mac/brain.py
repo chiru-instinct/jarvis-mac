@@ -133,6 +133,7 @@ TOTAL_STEP_CAP = 240        # hard ceiling of tool turns for one request
 WALL_CLOCK_CAP = 15 * 60    # seconds one request may run before it stops with a plain report
 REPEAT_LIMIT = 3            # the same action giving the same result this often means it is looping
 NUDGE_LIMIT = 3             # how many times it may be told "do not ask, keep going"
+CONTEXT_CHARS = 90000       # older tool output is trimmed past this so a long task fits the model's window
 
 _ASKS_TO_CONTINUE = re.compile(
     r"(want me to (continue|keep going|proceed|carry on)|should i (continue|keep going|proceed|carry on)|"
@@ -143,6 +144,25 @@ _KEEP_GOING = ("[You have more room to work. Keep going until the request is act
                "progress and do not ask whether to continue. Only stop for one of these, and say which: a tool was "
                "blocked for safety, the user said no to a confirmation, the same action failed twice with the same "
                "error, or you need a fact only the user has.]")
+
+
+def _trim(msgs: list):
+    """Shorten the oldest tool output when a long task is filling the model's context window.
+
+    The system prompt and the user's request are never touched, and every tool message stays paired
+    with its tool_call_id, so the loop can keep going instead of failing on a context-length error.
+    """
+    total = sum(len(str(m.get("content") or "")) for m in msgs)
+    if total <= CONTEXT_CHARS:
+        return
+    for m in msgs[2:]:
+        if total <= CONTEXT_CHARS:
+            break
+        c = str(m.get("content") or "")
+        if len(c) > 400:
+            keep = c[:400] + " …[older output trimmed so the task can keep going]"
+            total -= len(c) - len(keep)
+            m["content"] = keep
 
 
 def _where(calls) -> str:
@@ -223,6 +243,7 @@ def run_task(request: str, confirm_cb, cfg=None, max_steps=None, wall_clock=None
                 state.add_step("Still working (" + str(turns) + " steps so far)", "done")
                 msgs.append({"role": "user", "content": _KEEP_GOING})
             state.update(progress="Step " + str(turns + 1) + " · " + str(len(calls)) + (" action" if len(calls) == 1 else " actions"))
+            _trim(msgs)
             data = _post(cfg, key, {"model": cfg["deepseek_model"], "messages": msgs, "tools": tools, "temperature": 0.2})
             msg = data["choices"][0]["message"]
             msgs.append({k: v for k, v in msg.items() if k in ("role", "content", "tool_calls") and v is not None})
