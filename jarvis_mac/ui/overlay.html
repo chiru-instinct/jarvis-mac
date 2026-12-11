@@ -1,8 +1,8 @@
 <!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="tokens.css">
 <style>
-html,body{background:transparent;overflow:hidden;color:#f5f5f7}
+html,body{background:transparent;overflow:hidden;color:#f5f5f7}[hidden]{display:none!important}
 #box{margin:4px;background:linear-gradient(180deg,rgba(20,24,32,.94),rgba(14,16,22,.94));border-radius:22px;padding:11px 14px 11px;box-shadow:0 10px 30px rgba(0,0,0,.4),0 0 0 .5px rgba(120,200,255,.18) inset;backdrop-filter:blur(24px);-webkit-user-select:none;--lvl:0}
-#top{display:flex;align-items:center;gap:10px}
+#top{display:flex;align-items:center;gap:10px;cursor:grab}
 #reactor{width:42px;height:42px;flex:none;color:var(--c);filter:drop-shadow(0 0 5px var(--c));--c:#64d2ff;--spin:9s;transition:filter .3s}
 #reactor.thinking{--c:#ff9f0a;--spin:1.1s}#reactor.working{--c:#5e5ce6;--spin:1.7s}#reactor.speaking{--c:#8ef6ff;--spin:.85s}
 #reactor.listening{--c:#64d2ff;--spin:4s}
@@ -15,6 +15,9 @@ html,body{background:transparent;overflow:hidden;color:#f5f5f7}
 #reactor.speaking #core-glow{animation-duration:.7s}
 #reactor.thinking #core-glow{animation-duration:.9s}
 #label{flex:1;color:#a1a1a6;font-size:13px;letter-spacing:.2px}
+#grip{flex:none;display:flex;align-items:center;justify-content:center;width:12px;height:22px;color:#5b6470;cursor:grab}
+#grip:hover{color:#8e8e93}#grip svg{display:block}
+body.drag,body.drag *{cursor:grabbing!important;-webkit-user-select:none!important}
 button{font:inherit;border:0;border-radius:999px;cursor:pointer;color:#f5f5f7;background:rgba(255,255,255,.12);padding:4px 10px}
 button:hover{background:rgba(255,255,255,.2)}button.x{padding:2px 8px}
 #hud{margin-top:8px;display:flex;align-items:center;gap:7px;font-size:10.5px;letter-spacing:.5px;color:#7fd7ff;text-transform:uppercase;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;opacity:.92;white-space:nowrap;overflow:hidden;min-height:13px}
@@ -29,7 +32,8 @@ button:hover{background:rgba(255,255,255,.2)}button.x{padding:2px 8px}
 #confirm{margin-top:10px;background:rgba(255,159,10,.16);border:1px solid rgba(255,159,10,.45);border-radius:14px;padding:10px 12px}
 #confirm b{display:block;margin-bottom:2px}#confirm .d{color:#c7c7cc;font-size:12px;margin-bottom:8px}
 #confirm button.yes{background:#0a84ff}#confirm button.no{background:rgba(255,255,255,.16)}
-#ask{margin-top:10px;display:flex;gap:6px}input{flex:1;border:0;outline:0;border-radius:999px;padding:7px 12px;background:rgba(255,255,255,.1);color:#f5f5f7;font:inherit;-webkit-user-select:text}
+#ask{margin-top:10px;display:flex;gap:6px}input{flex:1;border:0;outline:0;border-radius:999px;padding:7px 12px;background:rgba(255,255,255,.1);color:#f5f5f7;font:inherit;-webkit-user-select:text;cursor:text}
+input:focus{background:rgba(100,210,255,.16);box-shadow:0 0 0 1px rgba(100,210,255,.45)}
 #seeing{margin-top:8px;font-size:12px;color:#ff9f0a}#err{margin-top:8px;color:#ff9f0a;font-size:12px}
 #hint{margin-top:8px;font-size:11px;color:#8e8e93;text-align:center}
 </style></head><body>
@@ -45,6 +49,7 @@ button:hover{background:rgba(255,255,255,.2)}button.x{padding:2px 8px}
    <g id="core-glow"><circle cx="32" cy="32" r="13" fill="url(#cg)"/><circle cx="32" cy="32" r="4.5" fill="#ffffff" fill-opacity=".92"/></g>
   </svg>
   <div id="label">Ready</div>
+  <div id="grip" title="Drag to move"><svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><g fill="currentColor"><circle cx="2.5" cy="3" r="1.4"/><circle cx="7.5" cy="3" r="1.4"/><circle cx="2.5" cy="8" r="1.4"/><circle cx="7.5" cy="8" r="1.4"/><circle cx="2.5" cy="13" r="1.4"/><circle cx="7.5" cy="13" r="1.4"/></g></svg></div>
   <button id="live" title="Continuous conversation">Live</button><button id="talk" title="Talk">🎤</button><button class="x" id="gear" title="Settings">⚙</button><button class="x" id="x">✕</button></div>
  <div id="hud" hidden><span id="hcpu">cpu —</span><i>·</i><span id="hbat">battery —</span><i id="hd2" hidden>·</i><span id="hjobs" hidden>0 tasks</span></div>
  <div id="you" class="bubble" hidden></div><div id="jv" class="bubble jarvis" hidden></div>
@@ -94,5 +99,50 @@ setInterval(tick,250);tick();
 $('x').onclick=()=>{api('/control',{do:'stop'});api('/control',{do:'close'})};
 $('gear').onclick=()=>api('/control',{do:'settings'});
 $('talk').onclick=()=>api('/control',{do:'talk'});$('live').onclick=()=>api('/control',{do:'live'});
-$('in').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.value.trim()){api('/say',{text:e.target.value});e.target.value=''}if(e.key==='Escape'){api('/control',{do:'stop'})}});
+// ---- the card takes the keyboard when you click it, and keeps it while you type ----
+const inp=$('in');
+function grab(){if(window.pywebview&&pywebview.api.grab)pywebview.api.grab()}
+$('box').addEventListener('pointerdown',e=>{
+ grab();
+ if(e.target.closest('button')||e.target.closest('input')||e.target.closest('#top'))return;
+ setTimeout(()=>inp.focus(),50);
+});
+inp.addEventListener('focus',()=>{grab();api('/control',{do:'typing',on:true})});
+inp.addEventListener('blur',()=>api('/control',{do:'typing',on:false}));
+window.addEventListener('blur',()=>{if(document.activeElement===inp)inp.blur()});
+inp.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();const t=e.target.value.trim();if(t){api('/say',{text:t});e.target.value=''}}
+ else if(e.key==='Escape'){api('/control',{do:'stop'})}
+});
+// ---- move the card: drag the grip or the title, nothing else ----
+let dg=null,dtx=null,busy=false;
+function sendPos(){
+ if(busy||!dtx||!window.pywebview||!pywebview.api.drag_to)return;
+ busy=true;const p=dtx;dtx=null;
+ Promise.resolve(pywebview.api.drag_to(p[0],p[1])).catch(()=>{}).then(()=>{busy=false;sendPos()});
+}
+function startDrag(e){
+ if(e.button!==0||!window.pywebview||!pywebview.api.drag_start)return;
+ e.preventDefault();
+ try{e.currentTarget.setPointerCapture(e.pointerId)}catch(_){}
+ Promise.resolve(pywebview.api.drag_start()).then(p=>{
+  dg={sx:e.screenX,sy:e.screenY,ox:p[0],oy:p[1]};document.body.classList.add('drag');
+ }).catch(()=>{});
+}
+function moveDrag(e){
+ if(!dg)return;
+ dtx=[dg.ox+(e.screenX-dg.sx),dg.oy+(e.screenY-dg.sy)];sendPos();
+}
+function endDrag(e){
+ if(!dg)return;
+ dg=null;dtx=null;document.body.classList.remove('drag');
+ try{e.currentTarget.releasePointerCapture(e.pointerId)}catch(_){}
+}
+['grip','label'].forEach(id=>{
+ const el=$(id);
+ el.addEventListener('pointerdown',startDrag);
+ el.addEventListener('pointermove',moveDrag);
+ el.addEventListener('pointerup',endDrag);
+ el.addEventListener('pointercancel',endDrag);
+});
 </script></body></html>
