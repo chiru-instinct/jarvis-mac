@@ -159,6 +159,32 @@ class Loop(unittest.TestCase):
         self.assertEqual(r["stop"], "time limit")
         self.assertIn("Tell me if you want me to carry on", r["said"])
 
+
+    def test_a_very_long_task_fits_the_context_window(self):
+        # 60 tool results of ~6k chars would blow past DeepSeek's window; older ones get trimmed.
+        self.results["big_step"] = {"blob": "x" * 6000}
+        payloads = []
+
+        def fake(cfg, key, payload, timeout=90):
+            payloads.append([dict(m) for m in payload["messages"]])
+            n = len(payloads)
+            if n <= 60:
+                return reply([call("big_step", {"n": n}, cid="c%d" % n)])
+            return reply(content="Finished the long one.")
+        brain._post = fake
+        r = self.run_it()
+        self.assertEqual(r["said"], "Finished the long one.")
+        last = payloads[-1]
+        self.assertLessEqual(sum(len(str(m.get("content") or "")) for m in last), brain.CONTEXT_CHARS)
+        self.assertEqual(last[1]["content"].startswith("sort out the whole project"), True)
+        self.assertTrue(last[0]["content"].startswith("You are the hands of Jarvis"))
+        self.assertTrue(any("older output trimmed" in str(m.get("content") or "") for m in last))
+        # every tool message still answers a tool_call, or DeepSeek rejects the whole payload
+        ids = [tc["id"] for m in last for tc in (m.get("tool_calls") or [])]
+        for m in last:
+            if m.get("role") == "tool":
+                self.assertIn(m["tool_call_id"], ids)
+
     # ---- safety is untouched ----
     def test_safety_module_is_not_weakened(self):
         self.assertEqual(safety.check_shell("sudo ls").kind, "block")
