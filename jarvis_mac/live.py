@@ -10,7 +10,7 @@ import uuid
 
 import sounddevice as sd
 
-from . import audio, brain, macos, settings, state, windows
+from . import audio, brain, jobs, macos, memory, settings, state, windows
 
 IN_RATE, OUT_RATE, CHUNK = 16000, 24000, 1024
 TAIL = 0.6
@@ -19,12 +19,15 @@ YES_RE = re.compile(r"\b(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|confirm|pr
 NO_RE = re.compile(r"\b(no|nope|don'?t|cancel|stop|never ?mind|abort)\b", re.I)
 
 SYSTEM = """You are Jarvis, a warm, quick voice assistant living in the user's Mac menu bar.{name}
+{memory}
 Speak in short, natural sentences. No lists, no markdown. Match the user's language.
 For ANYTHING to do on the Mac (open or quit apps, arrange windows, files, calendar, reminders, notes, music, browser, typing, clicking, shell tasks), call do_task with the user's request in plain words, then say the result in one short sentence. For anything involving Finder, files or folders, the task always starts from the folder open in the front Finder window (or the selected items); pass the request as the user said it, never invent a folder, and do not ask which folder: Jarvis checks the front Finder window itself, and looks at the screen if none is open. Do not announce what you are about to do first. For big jobs that take a while, set background=true and keep chatting.
 To see the screen, call look_at_screen; the picture then arrives and you can answer. set_vision(true) streams the screen until you turn it off; only turn it on when the user asks you to watch.
 If a tool says an action is blocked or the user said no, accept it and tell them plainly. Never try to get around a block.
 When the system tells you the user must confirm something, ask them out loud in one short question, then call answer_confirmation with their yes or no.
 Routines: when the user says 'when I say X do Y', call save_routine. When they say the name, call run_routine.
+Memory: you keep a small memory on this Mac. When the user tells you a preference, a fact about themselves, their work or their people, or says remember this, call remember. Call recall before guessing about their preferences or past work, and call forget when they ask you to drop something. Never claim to remember something that is not in the memory block above or in a recall result.
+Background jobs: for anything long (research, a big cleanup, something that takes minutes) tell them you will say when it is done, then call do_task with background=true and keep talking. When they ask what is running or what a job found, call list_jobs or job_result.
 Answer simple questions yourself without tools."""
 
 DECLS = [
@@ -40,6 +43,15 @@ DECLS = [
     {"name": "answer_confirmation", "description": "Give the user's yes or no to a pending confirmation.",
      "parameters": {"type": "OBJECT", "properties": {"yes": {"type": "BOOLEAN"}}, "required": ["yes"]}},
     {"name": "stop_everything", "description": "Stop all running actions now.", "parameters": {"type": "OBJECT", "properties": {}}},
+    {"name": "remember", "description": "Save a preference or fact about the user to local memory, in one short sentence.",
+     "parameters": {"type": "OBJECT", "properties": {"text": {"type": "STRING"}}, "required": ["text"]}},
+    {"name": "recall", "description": "Search local memory for what you know about the user, their preferences or past work.",
+     "parameters": {"type": "OBJECT", "properties": {"query": {"type": "STRING"}}, "required": ["query"]}},
+    {"name": "forget", "description": "Delete the memory entry that matches these words.",
+     "parameters": {"type": "OBJECT", "properties": {"match": {"type": "STRING"}}, "required": ["match"]}},
+    {"name": "list_jobs", "description": "List background jobs, running and finished.", "parameters": {"type": "OBJECT", "properties": {}}},
+    {"name": "job_result", "description": "Read what a background job found, by its id or by words from its request.",
+     "parameters": {"type": "OBJECT", "properties": {"id": {"type": "STRING"}, "query": {"type": "STRING"}}}},
 ]
 
 
@@ -171,9 +183,14 @@ class Engine:
             return
         client = genai.Client(api_key=key, http_options={"api_version": "v1beta"})
         name = f" The user's name is {cfg['user_name']}." if cfg["user_name"] else ""
+        try:
+            mem = memory.for_prompt()
+        except Exception:
+            mem = ""
+        mem = ("What you remember about the user (saved on this Mac, they can see and clear it in Settings > Memory):\n" + mem) if mem else ""
         config = types.LiveConnectConfig(
             response_modalities=["AUDIO"],
-            system_instruction=SYSTEM.format(name=name),
+            system_instruction=SYSTEM.format(name=name, memory=mem),
             tools=[types.Tool(function_declarations=[types.FunctionDeclaration(**d) for d in DECLS])],
             speech_config=types.SpeechConfig(voice_config=types.VoiceConfig(
                 prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=cfg["voice"]))),
@@ -429,12 +446,14 @@ class Engine:
             req = a.get("request", "")
             state.update(phase="working")
             if a.get("background"):
-                def job():
-                    r = self._do(req, cfg)
-                    macos.notify("Jarvis", r.get("said", "Done")[:120])
-                    self._send_text_threadsafe(f"SYSTEM: background job '{req[:60]}' finished: {r.get('said', '')}. Tell the user briefly.")
-                threading.Thread(target=job, daemon=True).start()
-                return {"status": "started in the background"}
+                def done(job):
+                    said = job.get("said") or job.get("error") or "Done"
+                    macos.notify("Jarvis", said[:120])
+                    self._send_text_threadsafe(
+                        "SYSTEM: background job '" + job["request"][:60] + "' finished: " + said[:300]
+                        + ". Tell the user briefly what it found.")
+                job = jobs.start(req, lambda r: self._do(r, cfg), on_done=done)
+                return {"status": "started in the background", "job": job["id"]}
             r = await loop.run_in_executor(None, self._do, req, cfg)
             state.update(phase="thinking")
             return {"result": r.get("said", ""), "error": r.get("error", False)}
@@ -472,6 +491,24 @@ class Engine:
         if name == "stop_everything":
             self.stop()
             return {"stopped": True}
+        if name == "remember":
+            item = memory.add(a.get("text", ""), kind="fact", source="voice")
+            return {"saved": item.get("text", "")} if item else {"error": "nothing to save"}
+        if name == "recall":
+            hits = memory.search(a.get("query", ""), 8)
+            return {"found": [h["text"] for h in hits]} if hits else {"found": [], "note": "nothing saved about that yet"}
+        if name == "forget":
+            n = memory.forget(a.get("match", ""))
+            return {"forgotten": n} if n else {"forgotten": 0, "note": "nothing matched, so nothing was deleted"}
+        if name == "list_jobs":
+            rows = jobs.list_jobs(10)
+            return {"jobs": [{"id": j["id"], "request": j["request"][:80], "status": j["status"],
+                              "said": (j.get("said") or j.get("error") or "")[:200]} for j in rows]} if rows else {"jobs": [], "note": "no background jobs yet"}
+        if name == "job_result":
+            j = jobs.get(a.get("id", ""), a.get("query", ""))
+            if not j:
+                return {"error": "no job matches that"}
+            return {"job": j["request"][:100], "status": j["status"], "said": (j.get("said") or j.get("error") or "")[:800]}
         return {"error": f"unknown tool {name}"}
 
     def _do(self, req, cfg):
@@ -479,6 +516,11 @@ class Engine:
             r = brain.run_task(req, self.confirm, cfg)
             if r.get("calls"):
                 self.last_calls = r["calls"]
+            try:
+                if cfg.get("memory_on", True):
+                    memory.note_task(req, r.get("said", ""), failed=bool(r.get("error")))
+            except Exception:
+                pass
             return r
         except Exception as e:
             return {"said": "That failed: " + str(e)[:160], "error": True}
