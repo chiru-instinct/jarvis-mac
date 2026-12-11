@@ -6,7 +6,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import browser, macos, settings, state  # browser registers the browser_* tools on macos.TOOLS
+from . import browser, macos, memory, settings, state  # browser registers the browser_* tools on macos.TOOLS
 
 SYSTEM = """You are the hands of Jarvis, a voice assistant on the user's Mac. You receive one request and do it with tools.
 Rules:
@@ -147,6 +147,12 @@ def run_task(request: str, confirm_cb, cfg=None, max_steps=14) -> dict:
             user_msg += "\n\n[Finder context, read just now: " + json.dumps(macos.finder_context()) + "]"
         except Exception as e:
             user_msg += "\n\n[Finder context could not be read: " + str(e)[:120] + ". Call ask_screen to see the folder.]"
+    try:
+        mem = memory.for_prompt(request)
+    except Exception:
+        mem = ""
+    if mem:
+        user_msg += "\n\n[What you remember about the user, saved on this Mac: " + mem[:1200] + "]"
     msgs = [{"role": "system", "content": SYSTEM.format(today=time.strftime("%A %Y-%m-%d %H:%M"))},
             {"role": "user", "content": user_msg}]
     calls, acted, asked_confirm = [], [], [False]
