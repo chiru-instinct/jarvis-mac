@@ -36,6 +36,8 @@ DEFAULTS = {
     "mic_gate": True,             # turn quiet frames into silence so music and room noise are not sent as speech
     "mic_sensitivity": 65,        # 0 = only a clear, close voice | 100 = anything
     "user_name": "",
+    "memory_on": True,             # keep a short local record of finished tasks (Settings > Memory)
+    "hud": True,                  # arc-reactor card with CPU, battery and running tasks
 }
 _lock = threading.Lock()
 
