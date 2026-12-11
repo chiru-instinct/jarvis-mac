@@ -8,7 +8,9 @@ Your whole Mac, one sentence away. A menu-bar voice assistant: hold **⌃ ⌥ Sp
 
 Inspired by **atticus-mac** by SaarthurR (MIT). This is a from-scratch Python app. No code is copied; the product ideas (menu-bar app, hold-to-talk shortcut, window arrangement, learned shortcuts, routines, ask-before-destructive, hard safety blocks) are credited to it.
 
-> Status: version 0.6.2. It was written without a Mac to test on, so expect small bugs on first run. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and what comes next.
+> Status: version 0.6.3. It was written without a Mac to test on, so expect small bugs on first run. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and what comes next.
+>
+> 0.6.1 and 0.6.2 tried to make the card draggable and its text box typeable. Neither worked on the real Mac, so this version is the 0.6.0 code again, unchanged apart from this note. The card still cannot be dragged and the text box still does not take the keyboard.
 
 ## Install (macOS 13 or later, including macOS 27)
 
@@ -47,7 +49,7 @@ You need Python 3.10 or newer (`brew install python` if the script asks).
 | "Research standing desks and tell me when you are done." | Runs it in the background and speaks the result when it finishes. Settings > Tasks shows the jobs. |
 | "Open Hacker News and click the top story." | Reads the page, then clicks it in your browser (Settings > Browser). |
 
-Menu bar: Talk, Live conversation (hands-free, mic stays open), Stop everything, Settings, Tasks and memory, Show the card, Hide the card, Action log.
+Menu bar: Talk, Live conversation (hands-free, mic stays open), Stop everything, Settings, Action log.
 
 ## Memory
 Jarvis keeps a small memory on your Mac, so you stop repeating yourself: preferences and facts you told it ("remember I prefer Brave"), plus a one-line record of what you asked and what happened. Ask "what do you remember about my printer" and it searches that.
@@ -56,13 +58,6 @@ It is one file, `~/.jarvis-mac/memory.json`, capped at 400 entries (old task rec
 
 ## Background tasks
 Say "research standing desks and tell me when you are done" and it keeps going while you work: the card shows how many tasks are running, Jarvis speaks the result when it finishes, and Settings > Tasks lists running and finished jobs with what they found. Ask "what did the desk research find" and it reads it back.
-
-## Moving and typing in the card
-Drag the card by its grip (the dotted handle at the top) or by its title. The buttons and the text box are not drag areas, so they still click and type.
-
-Click the card and type: Enter sends the line through the same Gemini session and DeepSeek tool loop as your voice, and the answer comes back in the card. While the text box has the keyboard the card stays up and keeps focus. It only hands the keyboard back to the app you were in when the turn came from your voice.
-
-The card only hides itself when nothing is happening and you have not clicked or typed in it for a while. A click or a keystroke always wins. If you would rather it never hide on its own, turn on **Keep the card on screen** in Settings > General, and use **Show the card** / **Hide the card** in the menu bar.
 
 ## The look
 The card is an arc reactor: rings that turn while it thinks, a core that brightens with your voice, and a HUD strip with CPU, battery and running tasks while Jarvis works. Settings > General > Iron Man HUD turns the strip off.
