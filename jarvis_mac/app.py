@@ -95,6 +95,8 @@ class JarvisApp(rumps.App):
                      rumps.MenuItem("Stop everything", callback=lambda _: self.engine.stop()), None,
                      rumps.MenuItem("Settings…  (⌃⌥,)", callback=lambda _: self.open_settings()),
                      rumps.MenuItem("Tasks and memory…", callback=lambda _: self.open_settings("#tasks")),
+                     rumps.MenuItem("Show the card", callback=lambda _: self.engine.show_card()),
+                     rumps.MenuItem("Hide the card", callback=lambda _: self.engine.hide_card()),
                      rumps.MenuItem("Action log", callback=lambda _: os.system(f'open -R "{settings.ACTION_LOG}" 2>/dev/null || open "{settings.DIR}"')),
                      None, rumps.MenuItem("Quit Jarvis", callback=self.quit)]
         self.ticks = 0
