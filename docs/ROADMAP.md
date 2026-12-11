@@ -11,6 +11,7 @@ Menu-bar app, hold-to-talk or toggle shortcut, Gemini Live voice with barge-in, 
 
 ## Done outside the rounds
 - 0.4.0: Phone: iPhone chat page, live screen view, voice Shortcut recipe, Tailscale (see docs/PHONE.md).
+- 0.6.0: Memory (local, searchable, editable, capped), background tasks (jobs panel, spoken results), Iron Man look (arc-reactor orb, HUD with CPU, battery and running tasks).
 - 0.5.0: Browser: tabs, read, click, fill, wait through the Chrome DevTools protocol (Brave, Chrome, Edge), Settings > Browser with a one-tap launcher, AppleScript kept as the fallback.
 
 ## Round 3
