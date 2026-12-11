@@ -61,6 +61,28 @@ def new_token() -> str:
     return t
 
 
+TOKEN_FILE = os.path.join(settings.DIR, "token")
+
+
+def write_token_file(tok: str):
+    """Write the token to ~/.jarvis-mac/token (owner only) so the native shell can read it.
+
+    The Keychain stays the only place it is stored long term; this file is a 0600 copy for the
+    Swift menu-bar shell, which cannot ask the Keychain without the user typing a password.
+    """
+    if not tok:
+        return
+    try:
+        os.makedirs(settings.DIR, exist_ok=True)
+        path = os.path.join(settings.DIR, "token")
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(tok)
+        os.chmod(path, 0o600)
+    except Exception:
+        pass
+
+
 def parse_multipart(ctype: str, body: bytes):
     """First file part of a multipart/form-data body, or None."""
     m = re.search(r'boundary="?([^";]+)"?', ctype or "")
@@ -199,6 +221,9 @@ class Remote:
         self.bound = ""
         self.error = ""
         self.token = ""
+        self.local = None        # loopback listener for the native shell, always on
+        self.local_bound = ""
+        self.local_error = ""
         self.jobs = deque(maxlen=20)
         self.run_lock = threading.Lock()
         self.fails = {}          # ip -> [count, blocked_until]
@@ -209,30 +234,64 @@ class Remote:
     def sync(self):
         """Start, stop or rebind to match Settings. Called every few seconds from the app."""
         cfg = settings.load()
-        if not cfg.get("remote_enabled"):
-            if self.httpd:
-                self.stop()
-            self.error = ""
-            return
-        mode = cfg.get("remote_bind", "tailscale")
-        host = "0.0.0.0" if mode == "lan" else (tailscale_ip() or "127.0.0.1")
         port = int(cfg.get("remote_port") or 8765)
-        want = f"{host}:{port}"
-        if self.httpd and self.bound == want:
-            return
-        if self.httpd:
-            self.stop()
         self.token = get_token() or new_token()
-        try:
-            self.httpd = ThreadingHTTPServer((host, port), self._handler())
-        except Exception as e:
-            self.httpd = None
-            self.error = f"cannot listen on {want}: {str(e)[:80]}"
+        write_token_file(self.token)
+        if cfg.get("remote_enabled"):
+            mode = cfg.get("remote_bind", "tailscale")
+            host = "0.0.0.0" if mode == "lan" else (tailscale_ip() or "127.0.0.1")
+            want = f"{host}:{port}"
+            if not (self.httpd and self.bound == want):
+                if self.httpd:
+                    self.stop()
+                try:
+                    self.httpd = ThreadingHTTPServer((host, port), self._handler())
+                    self.bound = want
+                    self.error = ""
+                    threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+                    settings.log_action("remote", "phone server on " + want, "started")
+                except Exception as e:
+                    self.httpd = None
+                    self.bound = ""
+                    self.error = f"cannot listen on {want}: {str(e)[:80]}"
+        elif self.httpd:
+            self.stop()
+            self.error = ""
+        # The native shell on this Mac always gets a loopback listener. The token is still required.
+        if self.httpd and (self.bound.startswith("0.0.0.0:") or self.bound.startswith("127.0.0.1:")):
+            self._drop_local()
+        else:
+            self._ensure_local(port)
+
+    def _ensure_local(self, port: int):
+        """One listener on 127.0.0.1 only, for the Swift shell. Never leaves this Mac."""
+        want = f"127.0.0.1:{port}"
+        if self.local and self.local_bound == want:
             return
-        self.bound = want
-        self.error = ""
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
-        settings.log_action("remote", "phone server on " + want, "started")
+        self._drop_local()
+        try:
+            self.local = ThreadingHTTPServer(("127.0.0.1", port), self._handler())
+        except Exception as e:
+            self.local = None
+            self.local_error = f"cannot listen on {want}: {str(e)[:80]}"
+            return
+        self.local_bound = want
+        self.local_error = ""
+        threading.Thread(target=self.local.serve_forever, daemon=True).start()
+
+    def _drop_local(self):
+        h, self.local = self.local, None
+        self.local_bound = ""
+        if h:
+            try:
+                h.shutdown()
+                h.server_close()
+            except Exception:
+                pass
+
+    def shutdown(self):
+        self._drop_local()
+        self.stop()
 
     def stop(self):
         h, self.httpd = self.httpd, None
@@ -247,6 +306,7 @@ class Remote:
 
     def regenerate(self):
         self.token = new_token()
+        write_token_file(self.token)
         settings.log_action("remote", "token replaced", "ok")
 
     def info(self) -> dict:
@@ -261,7 +321,9 @@ class Remote:
                 "tailscale_ip": ts, "error": self.error, "port": port,
                 "token": tok if cfg.get("remote_enabled") else "",
                 "page": f"http://{host}:{port}/#{tok}" if (tok and cfg.get("remote_enabled")) else "",
-                "api": f"http://{host}:{port}"}
+                "api": f"http://{host}:{port}",
+                "local": f"http://127.0.0.1:{port}", "local_running": bool(self.local),
+                "local_error": self.local_error, "token_file": os.path.join(settings.DIR, "token")}
 
     # ----- confirmation (phone or Mac card, no voice) -----
     def confirm(self, title: str, detail: str) -> bool:
