@@ -15,7 +15,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 .sw{position:relative;width:40px;height:24px}.sw input{display:none}.sw i{position:absolute;inset:0;background:rgba(120,120,128,.35);border-radius:99px;transition:.15s}.sw i:after{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;border-radius:50%;background:#fff;transition:.15s}.sw input:checked+i{background:#30d158}.sw input:checked+i:after{transform:translateX(16px)}
 .banner{background:rgba(10,132,255,.12);border-radius:12px;padding:12px 16px;margin-bottom:16px}
 </style></head><body>
-<nav><h1>Jarvis</h1><a data-p="setup" class="on">Setup</a><a data-p="general">General</a><a data-p="voice">Voice</a><a data-p="phone">Phone</a><a data-p="browser">Browser</a><a data-p="safety">Safety</a><a data-p="learned">Routines</a><a data-p="log">Action log</a><a data-p="about">About</a></nav>
+<nav><h1>Jarvis</h1><a data-p="setup" class="on">Setup</a><a data-p="general">General</a><a data-p="voice">Voice</a><a data-p="phone">Phone</a><a data-p="browser">Browser</a><a data-p="memory">Memory</a><a data-p="tasks">Tasks</a><a data-p="safety">Safety</a><a data-p="learned">Routines</a><a data-p="log">Action log</a><a data-p="about">About</a></nav>
 <main>
 <section id="setup"><h2>Setup</h2><div class="banner" id="sb">Add both keys and allow the permissions below. Then hold ⌃ ⌥ Space and talk.</div>
 <div class="card">
@@ -32,6 +32,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <div class="row"><div><b>Your name</b><span>Jarvis uses it when it talks to you</span></div><input type="text" id="user_name"></div>
 <div class="row"><div><b>Shortcut behavior</b><span>⌃⌥Space. Hold to talk, or press once to start and once to stop</span></div><select id="shortcut_mode"><option value="hold">Hold to talk</option><option value="toggle">Press to toggle</option></select></div>
 <div class="row"><div><b>Show the Jarvis box</b><span>The small card with your words, the steps and answers</span></div><label class="sw"><input type="checkbox" id="show_overlay"><i></i></label></div>
+<div class="row"><div><b>Iron Man HUD</b><span>The card shows the arc reactor with CPU, battery and running tasks while Jarvis works.</span></div><label class="sw"><input type="checkbox" id="hud"><i></i></label></div>
 <div class="row"><div><b>Learn shortcuts</b><span>Repeat asks like “Spotify left, Chrome right” then run with no AI</span></div><label class="sw"><input type="checkbox" id="learn_shortcuts"><i></i></label></div></div></section>
 <section id="voice" hidden><h2>Voice</h2><div class="card">
 <div class="row"><div><b>Voice</b><span>Gemini Live voice</span></div><select id="voice"><option>Kore</option><option>Puck</option><option>Charon</option><option>Fenrir</option><option>Aoede</option><option>Leda</option><option>Orus</option><option>Zephyr</option></select></div>
@@ -62,6 +63,15 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <div class="card">
 <div class="row"><div><b>Terminal command</b><span>Same thing by hand, if the button does not work.</span><span id="bcmd" style="font-family:ui-monospace,monospace;word-break:break-all"></span></div><button class="g" id="bcopy">Copy</button></div>
 <div class="row"><div><b>If the browser is not connected</b><span>Jarvis falls back to AppleScript to read a page. That needs View &gt; Developer &gt; Allow JavaScript from Apple Events in Brave or Chrome.</span></div></div></div></section>
+<section id="memory" hidden><h2>Memory</h2><p class="note">What Jarvis remembers about you, so you stop repeating yourself: preferences and facts it was told, plus a one-line record of finished requests. It is a single file on this Mac (~/.jarvis-mac/memory.json), never sent anywhere except in the prompt for the task at hand. Delete anything you like, or clear the lot.</p><div class="card">
+<div class="row"><div><b>Remember finished requests</b><span>Keeps a short record of what you asked and what happened, so "what did I do about the printer" works later.</span></div><label class="sw"><input type="checkbox" id="memory_on"><i></i></label></div>
+<div class="row"><div><b>Status</b><span id="memstat">—</span></div></div>
+<div class="row"><div><b>Add something</b><span>A preference, a fact, a name</span></div><div><input type="text" id="memnew" placeholder="Remember that…" style="width:280px"> <button class="g" id="memadd">Save</button></div></div></div>
+<div class="card"><table id="memt"></table>
+<div class="row"><div><b>Clear everything</b><span>Jarvis forgets all of it. This cannot be undone.</span></div><button class="g" id="memclear">Clear memory</button></div></div></section>
+<section id="tasks" hidden><h2>Background tasks</h2><p class="note">Long jobs ("research standing desks and tell me when done") run while you keep working. Jarvis says the result out loud when it finishes, and the card shows how many are running.</p><div class="card">
+<div class="row"><div><b>Running and finished</b><span id="jobstat">—</span></div><button class="g" id="jobclear">Clear finished</button></div>
+<table id="jobt"></table></div></section>
 <section id="safety" hidden><h2>Safety</h2><p class="note">Always blocked, cannot be turned off: sudo, disk erase, shutdown or reboot, deleting your home folder, Documents, Desktop, Downloads, Library or any system folder, piping the internet into a shell, keychain dumps. No telemetry: nothing is sent anywhere except your voice and screen frames to Gemini and task text to DeepSeek.</p><div class="card">
 <div class="row"><div><b>Allow continuous screen watching</b><span>Off by default. When off, Jarvis only looks at your screen for one frame when you ask a question about it. When on, “watch my screen” streams a frame to Gemini every second until you say stop.</span></div><label class="sw"><input type="checkbox" id="watch_continuously"><i></i></label></div>
 <div class="row"><div><b>Ask before deleting</b><span>Only for deletes and overwriting a file. Shows a card and asks out loud. Say yes or no, or click.</span></div><label class="sw"><input type="checkbox" id="ask_before_destructive"><i></i></label></div></div></section>
@@ -73,8 +83,8 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <script>
 const T=new URLSearchParams(location.search).get('t');const $=i=>document.getElementById(i);
 const api=(p,b)=>fetch(p+'?t='+T,b?{method:'POST',headers:{'X-Token':T},body:JSON.stringify(b)}:{headers:{'X-Token':T}}).then(r=>r.json());
-const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','remote_enabled','remote_screen','remote_bind','transcribe_model','echo_cancel','mic_gate','mic_sensitivity','browser_cdp','browser_app','browser_profile','browser_port'];
-function go(p){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==p);document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));if(p==='log')loadLog();if(p==='phone')loadRemote();if(p==='browser')loadBrowser();if(p==='learned')load()}
+const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','remote_enabled','remote_screen','remote_bind','transcribe_model','echo_cancel','mic_gate','mic_sensitivity','memory_on','hud','browser_cdp','browser_app','browser_profile','browser_port'];
+function go(p){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==p);document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));if(p==='log')loadLog();if(p==='phone')loadRemote();if(p==='browser')loadBrowser();if(p==='memory')loadMemory();if(p==='tasks')loadJobs();if(p==='learned')load()}
 document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>go(a.dataset.p));
 const pill=(el,ok)=>{el.className='pill '+(ok?'ok':'no');el.textContent=ok?'saved':'missing'};
 async function load(){const c=await api('/settings');F.forEach(k=>{const e=$(k);if(e.type==='checkbox')e.checked=!!c[k];else e.value=c[k]});
@@ -105,5 +115,18 @@ $('blaunch').onclick=async()=>{$('bstat').textContent='Opening…';const r=await
 $('bcopy').onclick=()=>cp($('bcmd').textContent);
 setInterval(()=>{if(!$('phone').hidden)loadRemote()},4000);
 setInterval(()=>{if(!$('browser').hidden)loadBrowser()},4000);
+async function loadMemory(){const m=await api('/memory');
+ $('memstat').textContent=m.count+' saved ('+m.facts+' facts) · '+(m.bytes/1024).toFixed(1)+' KB · capped at '+m.cap;
+ $('memt').innerHTML=m.items.length?m.items.map(i=>'<tr><td style="color:#8e8e93;white-space:nowrap">'+(i.kind==='task'?'did':'fact')+'</td><td>'+i.text.replace(/</g,'&lt;')+'</td><td><button class="g" data-mem="'+i.id+'">Delete</button></td></tr>').join(''):'<tr><td>Nothing saved yet</td></tr>';
+ document.querySelectorAll('[data-mem]').forEach(b=>b.onclick=async()=>{await api('/control',{do:'memory_delete',id:b.dataset.mem});loadMemory()})}
+$('memadd').onclick=async()=>{const t=$('memnew').value.trim();if(!t)return;await api('/control',{do:'memory_add',text:t});$('memnew').value='';loadMemory()};
+$('memnew').addEventListener('keydown',e=>{if(e.key==='Enter')$('memadd').click()});
+$('memclear').onclick=async()=>{if(!confirm('Clear everything Jarvis remembers?'))return;await api('/control',{do:'memory_clear'});loadMemory()};
+async function loadJobs(){const r=await api('/jobs');
+ $('jobstat').textContent=r.active?r.active+' running':(r.jobs.length?'nothing running':'nothing yet');
+ $('jobt').innerHTML=r.jobs.length?r.jobs.map(j=>'<tr><td style="white-space:nowrap">'+(j.status==='running'?'…':j.status==='done'?'✓':'✕')+'</td><td>'+j.request.replace(/</g,'&lt;')+'</td><td style="color:#a1a1a6">'+(j.said||j.error||'').replace(/</g,'&lt;').slice(0,200)+'</td></tr>').join(''):'<tr><td>No tasks yet</td></tr>'}
+$('jobclear').onclick=async()=>{await api('/control',{do:'jobs_clear'});loadJobs()};
+setInterval(()=>{if(!$('tasks').hidden)loadJobs()},2500);
 load();
+const start=(location.hash||'').replace('#','');if(start)go(start);
 </script></body></html>
