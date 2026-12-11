@@ -25,6 +25,7 @@ button:hover{background:rgba(255,255,255,.2)}button.x{padding:2px 8px}
 .bubble{margin-top:9px;background:rgba(255,255,255,.08);border-radius:14px;padding:9px 12px;font-size:15px;line-height:1.35;max-height:140px;overflow:auto;-webkit-user-select:text}
 .bubble.jarvis{background:rgba(100,210,255,.14);border-left:2px solid rgba(100,210,255,.55)}
 #steps{margin-top:8px;font-size:12px;color:#c7c7cc}.st{display:flex;gap:6px;padding:2px 0}.st i{font-style:normal;width:14px}
+.st.run{color:#7fd7ff}.st.run i{color:#64d2ff}
 .st.done i{color:#30d158}.st.fail i{color:#ff453a}
 #confirm{margin-top:10px;background:rgba(255,159,10,.16);border:1px solid rgba(255,159,10,.45);border-radius:14px;padding:10px 12px}
 #confirm b{display:block;margin-bottom:2px}#confirm .d{color:#c7c7cc;font-size:12px;margin-bottom:8px}
@@ -83,7 +84,8 @@ async function tick(){
   $('label').textContent=s.live&&s.phase==='listening'?'Listening (live)…':names[s.phase];
   $('live').style.background=s.live?'#0a84ff':'';
   show($('you'),s.you);show($('jv'),s.jarvis);
-  $('steps').innerHTML=s.steps.slice(-6).map(x=>'<div class="st '+x.status+'"><i>'+(x.status==='done'?'✓':x.status==='fail'?'✕':'•')+'</i>'+x.text.replace(/</g,'&lt;')+'</div>').join('');
+  const pg=s.progress||'';
+  $('steps').innerHTML=(pg?'<div class="st run"><i>›</i>'+pg.replace(/</g,'&lt;')+'</div>':'')+s.steps.slice(-6).map(x=>'<div class="st '+x.status+'"><i>'+(x.status==='done'?'✓':x.status==='fail'?'✕':'•')+'</i>'+x.text.replace(/</g,'&lt;')+'</div>').join('');
   const c=s.confirm;$('confirm').hidden=!c;if(c){$('ct').textContent=c.title;$('cd').textContent=c.detail;$('yes').onclick=()=>api('/confirm',{id:c.id,yes:true});$('no').onclick=()=>api('/confirm',{id:c.id,yes:false});}
   show($('err'),s.error);$('seeing').hidden=!s.seeing;if(s.seeing)$('seeing').textContent=s.seeing==='watching'?'👁 Watching your screen until you say stop':'👁 Looking at your screen';
   hud(s);
