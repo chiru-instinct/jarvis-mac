@@ -113,6 +113,8 @@ class Server:
                         getattr(e, "open_settings", lambda: None)()
                     elif d == "close":
                         windows.hide_overlay()
+                    elif d == "typing":
+                        getattr(e, "hold", lambda on: None)(bool(body.get("on")))
                     elif d == "open_permissions":
                         pane = body.get("pane", "Privacy_Microphone")
                         subprocess.Popen(["open", f"x-apple.systempreferences:com.apple.preference.security?{pane}"])
