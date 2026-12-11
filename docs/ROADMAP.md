@@ -11,6 +11,7 @@ Menu-bar app, hold-to-talk or toggle shortcut, Gemini Live voice with barge-in, 
 
 ## Done outside the rounds
 - 0.4.0: Phone: iPhone chat page, live screen view, voice Shortcut recipe, Tailscale (see docs/PHONE.md).
+- 0.6.2: The card cannot disappear under your hands. One rule decides whether it may hide (idle, nothing pending, nobody typing, and no click or keystroke for 25 s), a click cancels any pending hide, losing focus no longer arms a short one, Settings > General has "Keep the card on screen", the menu has Show the card / Hide the card, and card hide/show events are written to ~/.jarvis-mac/card.log.
 - 0.6.1: The card moves: drag it by the grip or its title. The text box takes the keyboard (a frameless pywebview window cannot become key unless focus is true, which is why typing did nothing), typed turns no longer hand focus back to your other app, and the card stays up while you type.
 - 0.6.0: Memory (local, searchable, editable, capped), background tasks (jobs panel, spoken results), Iron Man look (arc-reactor orb, HUD with CPU, battery and running tasks).
 - 0.5.0: Browser: tabs, read, click, fill, wait through the Chrome DevTools protocol (Brave, Chrome, Edge), Settings > Browser with a one-tap launcher, AppleScript kept as the fallback.
