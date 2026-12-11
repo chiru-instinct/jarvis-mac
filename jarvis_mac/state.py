@@ -8,6 +8,7 @@ S = {
     "you": "",
     "jarvis": "",
     "steps": [],           # [{text, status}]
+    "progress": "",       # one line while a task runs, e.g. "Step 7 · 12 actions"
     "confirm": None,       # {id, title, detail}
     "error": "",
     "live": False,         # continuous conversation on
@@ -50,4 +51,4 @@ def set_step(i: int, status: str):
 
 def reset_turn():
     with _lock:
-        S.update(you="", jarvis="", steps=[], error="", stamp=time.time())
+        S.update(you="", jarvis="", steps=[], error="", progress="", stamp=time.time())
