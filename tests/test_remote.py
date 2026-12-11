@@ -67,6 +67,40 @@ class T(unittest.TestCase):
     def tearDown(self):
         self.r.stop()
 
+
+    # ----- the native shell: token file and a loopback listener that is always on -----
+    def test_token_file_for_the_shell(self):
+        path = os.path.join(self.tmp, "token")
+        self.assertTrue(os.path.exists(path), "the shell reads this file")
+        with open(path) as f:
+            self.assertEqual(f.read(), "secret")
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+
+    def test_loopback_listener_runs_with_the_phone_link_off(self):
+        settings.save({"remote_enabled": False, "remote_port": 18766})
+        r = remote.Remote(self.eng)
+        try:
+            r.sync()
+            self.assertTrue(r.local, r.local_error)
+            self.assertEqual(r.local_bound, "127.0.0.1:18766")
+            self.assertFalse(r.httpd)
+            self.assertEqual(call(18766, "/api/status", tok="nope")[0], 403)
+            self.assertEqual(call(18766, "/api/status")[0], 200)
+        finally:
+            r.shutdown()
+
+    def test_phone_link_off_keeps_the_loopback_after_a_stop(self):
+        settings.save({"remote_enabled": False, "remote_port": 18767})
+        r = remote.Remote(self.eng)
+        try:
+            r.sync()
+            self.assertTrue(r.local, r.local_error)
+            r.sync()
+            self.assertTrue(r.local)
+            self.assertEqual(call(18767, "/api/status")[0], 200)
+        finally:
+            r.shutdown()
+
     def test_auth(self):
         self.assertEqual(call(18765, "/api/status", tok="nope")[0], 403)
         self.assertEqual(call(18765, "/api/status")[0], 200)
