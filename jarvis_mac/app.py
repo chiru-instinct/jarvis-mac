@@ -1,8 +1,11 @@
 """Jarvis menu-bar app: menu, global shortcut (hold Ctrl+Option+Space), engine, local UI server."""
 import fcntl
 import os
+import re
+import subprocess
 import sys
 import threading
+import time
 
 import rumps
 from pynput import keyboard
@@ -91,9 +94,11 @@ class JarvisApp(rumps.App):
         self.menu = [self.status, None, self.talk, self.live,
                      rumps.MenuItem("Stop everything", callback=lambda _: self.engine.stop()), None,
                      rumps.MenuItem("Settings…  (⌃⌥,)", callback=lambda _: self.open_settings()),
+                     rumps.MenuItem("Tasks and memory…", callback=lambda _: self.open_settings("#tasks")),
                      rumps.MenuItem("Action log", callback=lambda _: os.system(f'open -R "{settings.ACTION_LOG}" 2>/dev/null || open "{settings.DIR}"')),
                      None, rumps.MenuItem("Quit Jarvis", callback=self.quit)]
         self.ticks = 0
+        self.hud_at = 0.0
         self.timer = rumps.Timer(self.tick, 0.4)
         self.timer.start()
         state.update(needs_setup=not (settings.get_key("gemini") and settings.get_key("deepseek")))
@@ -136,8 +141,8 @@ class JarvisApp(rumps.App):
         except Exception as e:
             print("reopen hook not installed:", e)
 
-    def open_settings(self):
-        windows.open_settings(self.server.page("settings.html"))
+    def open_settings(self, page: str = ""):
+        windows.open_settings(self.server.page("settings.html") + (page or ""))
 
     def hotkey_down(self):
         if state.get()["needs_setup"]:
@@ -158,6 +163,7 @@ class JarvisApp(rumps.App):
 
     def tick(self, _):
         self.ticks += 1
+        self.hud_tick()
         if self.ticks % 10 == 1:
             try:
                 self.remote.sync()
@@ -171,6 +177,42 @@ class JarvisApp(rumps.App):
                              {"idle": "Ready", "listening": "Listening…", "thinking": "Thinking…", "working": "Working…",
                               "speaking": "Speaking…"}[s["phase"]])
         self.live.state = bool(s["live"])
+        running = int(s.get("jobs") or 0)
+        if running:
+            self.status.title += f" · {running} task{'s' if running != 1 else ''}"
+
+    # ----- HUD (arc-reactor card): CPU and battery, only while something is happening -----
+    def hud_tick(self):
+        if not settings.load().get("hud", True):
+            return
+        s = state.get()
+        busy = s["phase"] != "idle" or int(s.get("jobs") or 0) > 0
+        now = time.time()
+        if not busy or now - self.hud_at < 2.0:
+            return
+        self.hud_at = now
+        state.update(cpu=self.cpu(), battery=self.battery())
+
+    @staticmethod
+    def cpu() -> int:
+        """Percent busy across all cores, from ps. Cheap enough every couple of seconds."""
+        try:
+            out = subprocess.run(["/bin/ps", "-A", "-o", "%cpu="], capture_output=True, text=True, timeout=4).stdout
+            total = sum(float(x) for x in out.split() if x)
+            cores = os.cpu_count() or 1
+            return max(0, min(100, int(round(total / cores))))
+        except Exception:
+            return 0
+
+    @staticmethod
+    def battery() -> dict:
+        try:
+            out = subprocess.run(["/usr/bin/pmset", "-g", "batt"], capture_output=True, text=True, timeout=4).stdout
+            pct = re.search(r"(\d{1,3})%", out)
+            return {"pct": int(pct.group(1)) if pct else -1,
+                    "charging": ("charging" in out.lower()) or ("AC Power" in out)}
+        except Exception:
+            return {"pct": -1, "charging": False}
 
     def quit(self, _):
         self.engine.stop()
