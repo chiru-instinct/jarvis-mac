@@ -8,7 +8,7 @@ Your whole Mac, one sentence away. A menu-bar voice assistant: hold **⌃ ⌥ Sp
 
 Inspired by **atticus-mac** by SaarthurR (MIT). This is a from-scratch Python app. No code is copied; the product ideas (menu-bar app, hold-to-talk shortcut, window arrangement, learned shortcuts, routines, ask-before-destructive, hard safety blocks) are credited to it.
 
-> Status: version 0.5.0. It was written without a Mac to test on, so expect small bugs on first run. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and what comes next.
+> Status: version 0.6.1. It was written without a Mac to test on, so expect small bugs on first run. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and what comes next.
 
 ## Install (macOS 13 or later, including macOS 27)
 
@@ -56,6 +56,11 @@ It is one file, `~/.jarvis-mac/memory.json`, capped at 400 entries (old task rec
 
 ## Background tasks
 Say "research standing desks and tell me when you are done" and it keeps going while you work: the card shows how many tasks are running, Jarvis speaks the result when it finishes, and Settings > Tasks lists running and finished jobs with what they found. Ask "what did the desk research find" and it reads it back.
+
+## Moving and typing in the card
+Drag the card by its grip (the dotted handle at the top) or by its title. The buttons and the text box are not drag areas, so they still click and type.
+
+Click the card and type: Enter sends the line through the same Gemini session and DeepSeek tool loop as your voice, and the answer comes back in the card. While the text box has the keyboard the card stays up and keeps focus. It only hands the keyboard back to the app you were in when the turn came from your voice.
 
 ## The look
 The card is an arc reactor: rings that turn while it thinks, a core that brightens with your voice, and a HUD strip with CPU, battery and running tasks while Jarvis works. Settings > General > Iron Man HUD turns the strip off.
