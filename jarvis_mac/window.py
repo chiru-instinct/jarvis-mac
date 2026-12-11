@@ -1,10 +1,23 @@
 """Child process: shows one pywebview window. Usage: python -m jarvis_mac.window overlay|settings URL [app-to-give-back]"""
+import atexit
+import os
 import subprocess
 import sys
 import threading
 import time
 
 import webview
+
+
+def _card_log(msg: str):
+    """One line per card event in ~/.jarvis-mac/card.log, so a card that vanishes can say why."""
+    try:
+        d = os.path.join(os.path.expanduser("~"), ".jarvis-mac")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "card.log"), "a") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+    except Exception:
+        pass
 
 
 class Api:
@@ -24,8 +37,8 @@ class Api:
             from AppKit import NSApplication
             NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
             native.makeKeyAndOrderFront_(None)
-        except Exception:
-            pass
+        except Exception as e:
+            _card_log("grab failed: " + str(e)[:140])
         return True
 
     # ----- moving the card -----
@@ -88,6 +101,8 @@ def main():
             subprocess.run(["osascript", "-e", f'tell application "{give_back}" to activate'], capture_output=True)
         threading.Thread(target=back, daemon=True).start()
 
+    _card_log("card start kind=%s" % kind)
+    atexit.register(lambda: _card_log("card exit kind=%s" % kind))
     webview.start(setup)
 
 
