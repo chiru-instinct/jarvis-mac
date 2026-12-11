@@ -16,7 +16,6 @@ S = {
     "stamp": time.time(),
     "needs_setup": True,
     "seeing": "",          # "" | "a look" | "watching"
-    "card_busy": False,    # the text box in the card has the keyboard
     "jobs": 0,             # background tasks running
     "job_list": [],        # short summaries for the card
     "cpu": None,           # HUD, filled while Jarvis is busy
