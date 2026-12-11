@@ -30,7 +30,6 @@ DEFAULTS = {
     "browser_profile": "jarvis",  # jarvis = own profile folder (sign in once) | mine = your everyday profile
     "browser_port": 9222,         # debug port, 127.0.0.1 only
     "show_overlay": True,
-    "keep_card": False,           # never hide the card on its own (Settings > General)
     "overlay_corner": "top-left",
     "headphones": "auto",          # auto | yes | no
     "echo_cancel": "auto",        # auto = macOS echo cancellation when it starts, else the plain mic | off
