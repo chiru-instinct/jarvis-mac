@@ -8,9 +8,11 @@ Your whole Mac, one sentence away. A menu-bar voice assistant: hold **⌃ ⌥ Sp
 
 Inspired by **atticus-mac** by SaarthurR (MIT). This is a from-scratch Python app. No code is copied; the product ideas (menu-bar app, hold-to-talk shortcut, window arrangement, learned shortcuts, routines, ask-before-destructive, hard safety blocks) are credited to it.
 
-> Status: version 0.6.4. It was written without a Mac to test on, so expect small bugs on first run. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and what comes next.
+> Status: version 0.6.5. It was written without a Mac to test on, so expect small bugs on first run. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and what comes next.
 >
 > 0.6.4: the task loop no longer stops because a task took many steps. It keeps working until the request is done, and only stops early for a real reason (a safety block, you saying no, the same action failing twice, or a fact only you have). The card shows a running step count while it works.
+>
+> 0.6.5: the engine now always listens on 127.0.0.1:8765 as well as the Tailscale address (token still required), and writes its token to `~/.jarvis-mac/token` with owner-only permissions, so a native Swift shell can talk to it. `swift/` holds that shell, in pieces; piece 1 is a menu-bar item and the card with a text box. The Python app is unchanged otherwise.
 >
 > 0.6.1 and 0.6.2 tried to make the card draggable and its text box typeable. Neither worked on the real Mac, so those are reverted: the card is the 0.6.0 card, unchanged. It still cannot be dragged and the text box still does not take the keyboard.
 
