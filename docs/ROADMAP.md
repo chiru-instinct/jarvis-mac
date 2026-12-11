@@ -3,6 +3,12 @@
 ## Round 1 (this release, 0.1.0)
 Menu-bar app, hold-to-talk or toggle shortcut, Gemini Live voice with barge-in, DeepSeek brain with 28 Mac tools, overlay card with live steps, Settings window (keys in Keychain, permissions, voice, safety, routines, action log), window arrangement across displays, Spotlight file search, Calendar / Reminders / Notes, UI reading and clicking through Accessibility, screen look and screen watch (Gemini), instant no-AI commands, learned shortcuts, routines, ask-before-destructive with voice and click answers, hard safety blocks, background tasks, action log.
 
+## 0.6.5
+- The engine always listens on 127.0.0.1:8765 for a native shell on this Mac, separately from the phone server, which still follows Settings > Phone. The token is required on every call, as before, and the wrong-token lockout applies to the loopback listener too.
+- The token is also written to `~/.jarvis-mac/token` with 0600 permissions, because the Swift shell cannot read the Keychain without asking for a password. The Keychain stays the long-term store.
+- `swift/` starts: a native Swift menu-bar shell, built with `bash swift/build.sh` into `~/Applications/JarvisShell.app`. Piece 1 is a menu-bar item, the card, a text box, Enter sends to /api/command, reply shown. Later pieces: live steps, HUD, Talk/Live/Stop, settings gear.
+- Nothing in the Python app's behaviour changed otherwise.
+
 ## 0.6.4
 - The DeepSeek tool loop runs until the request is done. The old fixed budget of 14 model turns, which ended with "I took too many steps and stopped. Tell me if you want me to continue", is gone. A long task is no longer a reason to stop.
 - It may only stop before the end for one of four reasons, and it says which out loud: a tool was blocked for safety, you said no to a confirmation, the same action failed twice with the same error, or it needs a fact only you have.
