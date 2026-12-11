@@ -20,16 +20,15 @@ def _spawn(kind: str, url: str, restore_focus: bool):
     if p and p.poll() is None:
         return
     prev = _front_app() if restore_focus else ""
-    _procs[kind] = subprocess.Popen([sys.executable, "-m", "jarvis_mac.window", kind, url])
-    if prev and prev not in ("Jarvis", "Python", "python3"):
-        def back():
-            time.sleep(1.3)
-            subprocess.run(["osascript", "-e", f'tell application "{prev}" to activate'], capture_output=True)
-        threading.Thread(target=back, daemon=True).start()
+    if prev in ("Jarvis", "Python", "python3", "Electron"):
+        prev = ""
+    # The window process hands the keyboard back to prev itself, 1.3 s after showing,
+    # and only when nobody has clicked or typed in the card.
+    _procs[kind] = subprocess.Popen([sys.executable, "-m", "jarvis_mac.window", kind, url, prev])
 
 
-def show_overlay(url: str):
-    _spawn("overlay", url, True)
+def show_overlay(url: str, restore: bool = True):
+    _spawn("overlay", url, restore)
 
 
 def hide_overlay():
