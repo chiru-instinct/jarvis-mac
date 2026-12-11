@@ -275,14 +275,16 @@ final class Probe: NSObject, NSApplicationDelegate {
     }
 }
 
-@main
-struct PanelProbeMain {
-    static func main() {
-        let app = NSApplication.shared
-        _ = app.setActivationPolicy(.accessory)
-        let probe = Probe()
-        Probe.shared = probe
-        app.delegate = probe
-        app.run()
-    }
+// Entry point. Plain top-level code on purpose: a single file built with `swiftc` is already the
+// main file, so an @main type here is rejected ("'main' attribute cannot be used in a module that
+// contains top-level code"). This form compiles with the plain command in probe/README.md.
+func runProbe() {
+    let app = NSApplication.shared
+    _ = app.setActivationPolicy(.accessory)
+    let probe = Probe()
+    Probe.shared = probe
+    app.delegate = probe
+    app.run()
 }
+
+runProbe()
