@@ -145,12 +145,23 @@ class Engine:
             pass
 
     # ----- overlay -----
-    def _show(self):
+    def _show(self, restore: bool = True):
+        """Show the card. restore=True lets it hand the keyboard back to your other app after a moment;
+        a typed turn passes restore=False so the card keeps the keyboard while you type."""
         if settings.load()["show_overlay"] and self.overlay_url:
-            windows.show_overlay(self.overlay_url)
+            windows.show_overlay(self.overlay_url, restore=restore)
         if self.hide_timer:
             self.hide_timer.cancel()
             self.hide_timer = None
+
+    def hold(self, on: bool):
+        """The text box has the keyboard: keep the card up and never pull focus away from it."""
+        if on:
+            if self.hide_timer:
+                self.hide_timer.cancel()
+                self.hide_timer = None
+        elif not self.live and not self.listening and state.get()["phase"] == "idle" and not self.pending:
+            self._hide_later(4)
 
     def _hide_later(self, secs=7):
         if self.hide_timer:
@@ -373,9 +384,12 @@ class Engine:
     async def _say(self, text):
         state.reset_turn()
         state.update(you=text, phase="thinking")
-        self._show()
+        self._show(restore=False)
         if await self._ensure_session():
             await self.session.send_realtime_input(text=text)
+        else:
+            state.update(phase="idle",
+                         error=state.get()["error"] or "Could not reach Gemini. Check the key in Settings and try again.")
 
     # ----- receive -----
     async def _receive(self):
