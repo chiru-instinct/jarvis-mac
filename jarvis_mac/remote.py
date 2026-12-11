@@ -75,6 +75,13 @@ def write_token_file(tok: str):
     try:
         os.makedirs(settings.DIR, exist_ok=True)
         path = os.path.join(settings.DIR, "token")
+        try:
+            with open(path) as f:
+                if f.read().strip() == tok:
+                    os.chmod(path, 0o600)
+                    return
+        except Exception:
+            pass
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
             f.write(tok)
@@ -235,7 +242,8 @@ class Remote:
         """Start, stop or rebind to match Settings. Called every few seconds from the app."""
         cfg = settings.load()
         port = int(cfg.get("remote_port") or 8765)
-        self.token = get_token() or new_token()
+        if not self.token:
+            self.token = get_token() or new_token()
         write_token_file(self.token)
         if cfg.get("remote_enabled"):
             mode = cfg.get("remote_bind", "tailscale")
