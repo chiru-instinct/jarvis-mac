@@ -27,7 +27,11 @@ DEFAULTS = {
     "remote_screen": True,         # allow the phone to view the screen
     "browser_cdp": False,         # let Jarvis drive the browser through the Chrome DevTools port (Settings > Browser)
     "browser_app": "Brave Browser",  # Brave Browser | Google Chrome | Microsoft Edge
-    "browser_profile": "jarvis",  # jarvis = own profile folder (sign in once) | mine = your everyday profile
+    "browser_profile": "real",    # real = one of your own profiles | jarvis = Jarvis's own profile folder
+    "browser_profile_app": "",    # which browser owns that profile; empty = browser_app
+    "browser_profile_dir": "",    # its folder inside the browser, e.g. "Profile 1"; empty = find it by name
+    "browser_profile_name": "Chiranjeevi",  # display name to look for when the folder is not set
+    "browser_profile_mode": "copy",  # copy = drive a snapshot Jarvis owns | direct = attach to the real profile
     "browser_port": 9222,         # debug port, 127.0.0.1 only
     "show_overlay": True,
     "overlay_corner": "top-left",
@@ -39,16 +43,36 @@ DEFAULTS = {
     "memory_on": True,             # keep a short local record of finished tasks (Settings > Memory)
     "hud": True,                  # arc-reactor card with CPU, battery and running tasks
 }
-_lock = threading.Lock()
+_lock = threading.RLock()
+
+
+def _migrate(stored: dict) -> bool:
+    """0.6.6 moved browser control onto your own profile (a copy of it). Older files said "jarvis" or "mine"."""
+    if "browser_profile_mode" in stored:
+        return False
+    old = stored.get("browser_profile")
+    stored["browser_profile"] = "real"
+    stored["browser_profile_mode"] = "direct" if old == "mine" else "copy"
+    return True
 
 
 def load() -> dict:
     data = dict(DEFAULTS)
     try:
         with open(FILE) as f:
-            data.update(json.load(f))
+            stored = json.load(f)
     except Exception:
-        pass
+        return data
+    if isinstance(stored, dict):
+        if _migrate(stored):
+            try:
+                with _lock:
+                    os.makedirs(DIR, exist_ok=True)
+                    with open(FILE, "w") as f:
+                        json.dump(stored, f, indent=2)
+            except Exception:
+                pass
+        data.update(stored)
     return data
 
 
