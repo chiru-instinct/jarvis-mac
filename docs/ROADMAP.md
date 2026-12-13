@@ -3,6 +3,14 @@
 ## Round 1 (this release, 0.1.0)
 Menu-bar app, hold-to-talk or toggle shortcut, Gemini Live voice with barge-in, DeepSeek brain with 28 Mac tools, overlay card with live steps, Settings window (keys in Keychain, permissions, voice, safety, routines, action log), window arrangement across displays, Spotlight file search, Calendar / Reminders / Notes, UI reading and clicking through Accessibility, screen look and screen watch (Gemini), instant no-AI commands, learned shortcuts, routines, ask-before-destructive with voice and click answers, hard safety blocks, background tasks, action log.
 
+## 0.6.6
+- Browser control uses your own browser profile instead of the separate Jarvis profile. Settings > Browser lists the profiles each installed browser reports in its Local State (display name, folder, account, last used) and drives the one you pick; Chiranjeevi is the default name it looks for.
+- Two ways to use a real profile: **copy** (default) copies the profile's cookies, saved passwords and site data into `~/.jarvis-mac/browser-profile/copy-<browser>-<profile>`, which the debug port is allowed to drive; **direct** attaches to the real data folder with `--profile-directory=<yours>`.
+- Direct mode is expected to fail: Chrome 136+ and the Brave builds on it ignore `--remote-debugging-port` when the data folder is the everyday one (developer.chrome.com/blog/remote-debugging-port). Jarvis captures the browser's stderr, says exactly that on the card and in the action log, shows the one-line command to run by hand, and does not switch to another profile or report success it did not get.
+- The debug port is only reported as connected when the process holding it is the profile Jarvis was told to use; a port held by anything else is refused out loud.
+- Jarvis asks before quitting the browser (direct attach and the copy both need it closed) and never force-quits.
+- A copy taken before 0.6.6 is unaffected: the Jarvis profile stays as the fallback option.
+
 ## 0.6.5
 - The engine always listens on 127.0.0.1:8765 for a native shell on this Mac, separately from the phone server, which still follows Settings > Phone. The token is required on every call, as before, and the wrong-token lockout applies to the loopback listener too.
 - The token is also written to `~/.jarvis-mac/token` with 0600 permissions, because the Swift shell cannot read the Keychain without asking for a password. The Keychain stays the long-term store.
