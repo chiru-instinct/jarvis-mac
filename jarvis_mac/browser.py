@@ -311,7 +311,7 @@ def _why(t: dict, rc, err: str) -> str:
     if "non-default" in low or "remote debugging" in low or "devtools" in low:
         return (f"{app} refused the debug port on your real {name} profile. {BLOCKED_136} No Jarvis setting changes that. "
                 f'Use the copy instead: Settings > Browser, pick "{name}", set "How to use it" to "Drive a copy of it", tap '
-                f'"Copy my {name} profile", then "Open browser for Jarvis". The Jarvis profile still works too.')
+                f'"Copy my profile", then "Open browser for Jarvis". The Jarvis profile still works too.')
     if rc is not None:
         last = err.strip().splitlines()[-1][:200] if err.strip() else ""
         return (f"{app} started and exited (code {rc}) without opening the debug port" + (f": {last}" if last else "") +
@@ -366,7 +366,7 @@ def launch(app: str = "", profile: str = "", quit_first: bool = False) -> dict:
         return {"ok": False, "message": f'{t["app"]} is not installed in /Applications.'}
     if t["how"] == "copy" and not copy_info(t)["exists"]:
         return {"ok": False, "message": (f'The copy of your {t["name"]} profile has not been made yet. In Settings > Browser tap '
-                                         f'"Copy my {t["name"]} profile" once. Jarvis will not use a different profile instead.')}
+                                         f'"Copy my profile" once. Jarvis will not use a different profile instead.')}
     if t["how"] == "direct" and _running(t["app"]):
         if not quit_first:
             return {"ok": False, "message": (f'{t["app"]} is open. {t["name"]} can only get the debug port if the browser starts '
