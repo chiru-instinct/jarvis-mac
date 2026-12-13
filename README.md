@@ -8,9 +8,11 @@ Your whole Mac, one sentence away. A menu-bar voice assistant: hold **⌃ ⌥ Sp
 
 Inspired by **atticus-mac** by SaarthurR (MIT). This is a from-scratch Python app. No code is copied; the product ideas (menu-bar app, hold-to-talk shortcut, window arrangement, learned shortcuts, routines, ask-before-destructive, hard safety blocks) are credited to it.
 
-> Status: version 0.6.5. It was written without a Mac to test on, so expect small bugs on first run. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and what comes next.
+> Status: version 0.6.6. It was written without a Mac to test on, so expect small bugs on first run. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and what comes next.
 >
 > 0.6.4: the task loop no longer stops because a task took many steps. It keeps working until the request is done, and only stops early for a real reason (a safety block, you saying no, the same action failing twice, or a fact only you have). The card shows a running step count while it works.
+>
+> 0.6.6: browser control now drives your own profile (Chiranjeevi) instead of the separate Jarvis profile: a one-tap copy of it, since Chrome and Brave 136+ refuse the debug port on the everyday folder. When it cannot attach, it says exactly why instead of pretending or switching profiles.
 >
 > 0.6.5: the engine now always listens on 127.0.0.1:8765 as well as the Tailscale address (token still required), and writes its token to `~/.jarvis-mac/token` with owner-only permissions, so a native Swift shell can talk to it. `swift/` holds that shell, in pieces; piece 1 is a menu-bar item and the card with a text box. The Python app is unchanged otherwise.
 >
@@ -81,7 +83,14 @@ Off by default. In Settings > Phone you can let your iPhone talk to Jarvis over 
 ## Browser (Brave, Chrome, Edge)
 Off by default. In Settings > Browser, turn on **Let Jarvis control the browser** and tap **Open browser for Jarvis**. Jarvis then works the browser over the Chrome DevTools protocol, the same protocol the MCP browser servers use, built into the app so there is no Node or npx to install. Tools: `browser_tabs`, `browser_open`, `browser_switch`, `browser_close_tab`, `browser_nav` (back, forward, reload), `browser_read` (page text plus a numbered list of links, buttons and fields), `browser_click`, `browser_fill`, `browser_wait`, `browser_eval`.
 
-It opens the browser with its own profile folder (`~/.jarvis-mac/browser-profile`), so sign in to your sites once there and Jarvis stays signed in. **My everyday profile** is an option in Settings, but current Chrome and Brave usually ignore the debug port on the everyday profile on purpose, to keep your cookies away from debug sessions, and the browser has to be quit first. The Jarvis profile avoids both problems.
+**It uses your own profile, so it works where you are already signed in.** Settings > Browser lists the profiles each installed browser knows about (read from the browser's own profile list), and Jarvis works on the one you pick, Chiranjeevi by default.
+
+One catch, and it is the browser's, not Jarvis's: **Chrome 136 and later, and the Brave builds based on it, ignore `--remote-debugging-port` when the data folder is your everyday one** (see [the Chrome announcement](https://developer.chrome.com/blog/remote-debugging-port)). That is deliberate, to stop debug sessions from reading your cookies, and no Jarvis setting can change it. So there are two ways to point Jarvis at your profile:
+
+- **Drive a copy of it (recommended).** One tap copies your profile (cookies, saved passwords, site sessions; not extensions or history) into a folder Jarvis owns, and the debug port is allowed there. Tap **Copy my profile** with the browser quit, then **Open browser for Jarvis**. Make the copy again whenever you sign in to something new. Delete it any time; your real profile is never written to.
+- **Attach to the real profile.** Jarvis quits the browser (after asking) and reopens it with the debug port on your real data folder. Expect the browser to refuse, and Jarvis to say so plainly on the card and in the action log, with the exact command to run by hand. It never silently falls back to a different profile.
+
+The separate **Jarvis profile** is still there if you want a clean profile with its own logins.
 
 The debug port listens on 127.0.0.1 only. While it is on, any program on this Mac that can read the port can drive that browser profile, so turn it off when you are not using it. That is why the separate profile is the default: it holds only the logins you choose to give it. If the browser is not connected, reading a page falls back to AppleScript (`browser_js`, `page_text`), which needs View > Developer > Allow JavaScript from Apple Events in Brave or Chrome.
 
