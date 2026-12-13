@@ -57,11 +57,14 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <section id="browser" hidden><h2>Browser</h2><p class="note">Lets Jarvis read and drive your browser: tabs, clicking, filling forms, waiting for pages. It uses the Chrome DevTools protocol, the same protocol the MCP browser servers use, built into the app so nothing extra is needed. Off by default.</p><div class="card">
 <div class="row"><div><b>Let Jarvis control the browser</b><span>Off by default. Brave, Chrome and Edge.</span></div><label class="sw"><input type="checkbox" id="browser_cdp"><i></i></label></div>
 <div class="row"><div><b>Browser</b><span>Which app Jarvis drives.</span></div><select id="browser_app"><option>Brave Browser</option><option>Google Chrome</option><option>Microsoft Edge</option></select></div>
-<div class="row"><div><b>Profile</b><span>The Jarvis profile is a separate browser window with its own logins: sign in once there. Your everyday profile already has your logins, but current Chrome and Brave often ignore the debug port on it on purpose (it protects your cookies), and the browser has to be closed first.</span></div><select id="browser_profile"><option value="jarvis">Jarvis profile (recommended)</option><option value="mine">My everyday profile</option></select></div>
+<div class="row"><div><b>Profile</b><span>Your own profile, so Jarvis works where you are already signed in, or the separate Jarvis profile with its own logins.</span></div><select id="browser_profile"><option value="real">My own profile</option><option value="jarvis">Jarvis profile (separate logins)</option></select></div>
+<div class="row"><div><b>Which one</b><span id="bprofnote">Read from each browser's own profile list.</span></div><div><select id="browser_profile_pick"></select> <button class="g" id="brefresh">Rescan</button></div></div>
+<div class="row"><div><b>How to use it</b><span>Chrome and Brave 136 and later ignore the debug port on your everyday data folder on purpose, to keep your cookies away from debug sessions. A copy is the only way to drive a profile that already has your logins.</span></div><select id="browser_profile_mode"><option value="copy">Drive a copy of it</option><option value="direct">Attach to the real profile</option></select></div>
 <div class="row"><div><b>Debug port</b><span>Only this Mac can reach it (127.0.0.1). Change it only if 9222 is taken.</span></div><input type="text" id="browser_port"></div>
-<div class="row"><div><b>Status</b><span id="bstat">Off</span></div><button class="g" id="blaunch">Open browser for Jarvis</button></div></div>
+<div class="row"><div><b>Status</b><span id="bstat">Off</span></div><button class="g" id="blaunch">Open browser for Jarvis</button></div>
+<div class="row" id="bcopyrow"><div><b>The copy</b><span id="bcopystat">Not made yet.</span></div><div><button class="g" id="bcopy">Copy my profile</button> <button class="g" id="bcopydel">Delete the copy</button></div></div></div>
 <div class="card">
-<div class="row"><div><b>Terminal command</b><span>Same thing by hand, if the button does not work.</span><span id="bcmd" style="font-family:ui-monospace,monospace;word-break:break-all"></span></div><button class="g" id="bcopy">Copy</button></div>
+<div class="row"><div><b>Terminal command</b><span>Same thing by hand, if the button does not work.</span><span id="bcmd" style="font-family:ui-monospace,monospace;word-break:break-all"></span></div><button class="g" id="bcmdcopy">Copy</button></div>
 <div class="row"><div><b>If the browser is not connected</b><span>Jarvis falls back to AppleScript to read a page. That needs View &gt; Developer &gt; Allow JavaScript from Apple Events in Brave or Chrome.</span></div></div></div></section>
 <section id="memory" hidden><h2>Memory</h2><p class="note">What Jarvis remembers about you, so you stop repeating yourself: preferences and facts it was told, plus a one-line record of finished requests. It is a single file on this Mac (~/.jarvis-mac/memory.json), never sent anywhere except in the prompt for the task at hand. Delete anything you like, or clear the lot.</p><div class="card">
 <div class="row"><div><b>Remember finished requests</b><span>Keeps a short record of what you asked and what happened, so "what did I do about the printer" works later.</span></div><label class="sw"><input type="checkbox" id="memory_on"><i></i></label></div>
@@ -83,7 +86,7 @@ button{font:inherit;border:0;border-radius:8px;padding:6px 12px;background:var(-
 <script>
 const T=new URLSearchParams(location.search).get('t');const $=i=>document.getElementById(i);
 const api=(p,b)=>fetch(p+'?t='+T,b?{method:'POST',headers:{'X-Token':T},body:JSON.stringify(b)}:{headers:{'X-Token':T}}).then(r=>r.json());
-const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','remote_enabled','remote_screen','remote_bind','transcribe_model','echo_cancel','mic_gate','mic_sensitivity','memory_on','hud','browser_cdp','browser_app','browser_profile','browser_port'];
+const F=['user_name','shortcut_mode','show_overlay','learn_shortcuts','voice','headphones','gemini_model','gemini_vision_model','deepseek_model','ask_before_destructive','watch_continuously','remote_enabled','remote_screen','remote_bind','transcribe_model','echo_cancel','mic_gate','mic_sensitivity','memory_on','hud','browser_cdp','browser_app','browser_profile','browser_profile_mode','browser_port'];
 function go(p){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==p);document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.p===p));if(p==='log')loadLog();if(p==='phone')loadRemote();if(p==='browser')loadBrowser();if(p==='memory')loadMemory();if(p==='tasks')loadJobs();if(p==='learned')load()}
 document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>go(a.dataset.p));
 const pill=(el,ok)=>{el.className='pill '+(ok?'ok':'no');el.textContent=ok?'saved':'missing'};
@@ -109,10 +112,26 @@ $('tokren').onclick=async()=>{await api('/control',{do:'remote_new_token'});$('t
 $('remote_enabled').addEventListener('change',()=>setTimeout(loadRemote,2500));$('remote_bind').addEventListener('change',()=>setTimeout(loadRemote,2500));
 let BI={};
 async function loadBrowser(){BI=await api('/browser');
- $('bstat').textContent=!BI.enabled?'Off':BI.connected?('Connected. '+BI.tabs+' tab'+(BI.tabs===1?'':'s')+' open'+(BI.loopback_only===false?' - WARNING: the debug port is reachable from the network. Close the browser.':'')+'.'):'On, but the browser is not open with the debug port yet. Tap the button below.';
- $('bcmd').textContent=BI.command||''}
-$('blaunch').onclick=async()=>{$('bstat').textContent='Opening…';const r=await api('/control',{do:'browser_launch',quit:BI.profile==='mine'});$('bstat').textContent=r.message||'No answer.';setTimeout(loadBrowser,1500)};
-$('bcopy').onclick=()=>cp($('bcmd').textContent);
+ const T=BI.target||{},C=BI.copy||{};
+ $('bstat').textContent=!BI.enabled?'Off':BI.error?BI.error:BI.connected?('Connected to '+(BI.label||'the browser')+'. '+BI.tabs+' tab'+(BI.tabs===1?'':'s')+' open'+(BI.matches_target===false?' - the browser on that port is not the profile below.':'')+(BI.loopback_only===false?' - WARNING: the debug port is reachable from the network. Close the browser.':'')):('On, but '+(BI.label||'the browser')+' is not open with the debug port yet. Tap the button below.');
+ $('bcopyrow').style.display=T.how==='copy'?'':'none';
+ $('bcopystat').textContent=C.exists?('Copy of '+(C.name||'your profile')+' made '+C.built_at+', '+(C.bytes/1048576).toFixed(0)+' MB. Make it again after you sign in to something new.'):'Not made yet. One tap copies your logins so Jarvis can use them.';
+ $('bcmd').textContent=BI.command||'';
+ const cur=(T.app&&T.dir)?T.app+'|'+T.dir+'|'+T.name:'';
+ const opts=(BI.profiles||[]).map(p=>'<option value="'+p.app+'|'+p.dir+'|'+p.name.replace(/[<"]/g,'')+'">'+p.name+' - '+p.app+' ('+p.dir+')'+(p.last_used?' - last used':'')+'</option>');
+ $('browser_profile_pick').innerHTML=opts.join('')||'<option value="">No profiles found</option>';
+ if(cur&&opts.length)$('browser_profile_pick').value=cur;
+ $('bprofnote').textContent=(BI.profiles||[]).length?'Read from each browser\'s own profile list.':'No profiles found yet. Open Brave or Chrome once so it writes its profile list, then Rescan.'}
+$('blaunch').onclick=async()=>{const T=BI.target||{};const direct=T.how==='direct';
+ if(direct&&!confirm('Attaching to your real profile means quitting '+(T.app||'the browser')+' and reopening it with the debug port. Quit it now? Tabs come back when it reopens.'))return;
+ $('bstat').textContent='Opening…';const r=await api('/control',{do:'browser_launch',quit:direct});$('bstat').textContent=r.message||'No answer.';setTimeout(loadBrowser,1500)};
+$('bcmdcopy').onclick=()=>cp($('bcmd').textContent);
+$('brefresh').onclick=()=>loadBrowser();
+$('browser_profile_pick').onchange=async()=>{const v=$('browser_profile_pick').value.split('|');if(v.length<3)return;await api('/settings',{browser_profile:'real',browser_profile_app:v[0],browser_profile_dir:v[1],browser_profile_name:v[2]});setTimeout(loadBrowser,500)};
+$('bcopy').onclick=async()=>{const T=BI.target||{};
+ if(!confirm('Copy '+(T.name||'your')+' profile into Jarvis now? Quit '+(T.app||'the browser')+' first, or the copy can be incomplete.'))return;
+ $('bcopystat').textContent='Copying…';const r=await api('/control',{do:'browser_copy',quit:true});$('bcopystat').textContent=r.message||'No answer.';setTimeout(loadBrowser,1500)};
+$('bcopydel').onclick=async()=>{if(!confirm('Delete the copy? Your real profile is not touched.'))return;const r=await api('/control',{do:'browser_copy_delete'});$('bcopystat').textContent=r.message||'No answer.';setTimeout(loadBrowser,800)};
 setInterval(()=>{if(!$('phone').hidden)loadRemote()},4000);
 setInterval(()=>{if(!$('browser').hidden)loadBrowser()},4000);
 async function loadMemory(){const m=await api('/memory');
