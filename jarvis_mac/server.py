@@ -137,6 +137,10 @@ class Server:
                         return self._ok({"ok": True, "cleared": jobs.clear_finished()})
                     elif d == "browser_launch":
                         return self._ok(browser.launch(quit_first=bool(body.get("quit"))))
+                    elif d == "browser_copy":
+                        return self._ok(browser.copy_profile(quit_first=bool(body.get("quit"))))
+                    elif d == "browser_copy_delete":
+                        return self._ok(browser.delete_copy())
                     elif d == "open_log":
                         subprocess.Popen(["open", "-R", settings.ACTION_LOG])
                     return self._ok({"ok": True})
