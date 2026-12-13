@@ -1,17 +1,25 @@
 """Browser control for Brave, Chrome and Edge through the Chrome DevTools Protocol (CDP), the same protocol the
 MCP browser servers (chrome-devtools-mcp, Playwright MCP) use. Jarvis talks to it directly, so no Node or npx is needed.
 
+Profiles (Settings > Browser). Jarvis can drive three things, and it always says which one it is using:
+- "My own profile", copy: a snapshot copy of one of your browser profiles (Chiranjeevi, say) into a data folder Jarvis
+  owns. Chrome and Brave 136 and later refuse the debug port on your everyday data folder on purpose, to keep your
+  cookies away from debug sessions (developer.chrome.com/blog/remote-debugging-port), so a copy is the only way to
+  drive a profile that already has your logins.
+- "My own profile", direct: your real data folder with --profile-directory=<yours>. Expected to be refused on current
+  Chrome and Brave for the same reason. Jarvis then says exactly why, on the card and in the action log, and never
+  quietly switches to another profile or reports success it did not get.
+- "Jarvis profile": its own data folder (~/.jarvis-mac/browser-profile/...). Sign in once there.
+
 Safety:
 - Off by default (Settings > Browser). Only ever connects to 127.0.0.1.
-- Jarvis opens the browser with the debug port using its own profile folder (~/.jarvis-mac/browser-profile). You sign in to
-  your sites once there. Using your everyday profile is a separate opt-in: current Chromium versions often ignore the debug
-  port on the everyday profile on purpose (it protects your cookies), so that may not work.
-- Anything that can read the debug port can control that browser, so use it only on a Mac you trust. The AppleScript tools
+- Anything that can read the debug port can drive that browser, so use it only on a Mac you trust. The AppleScript tools
   (browser_js, page_text) stay as the fallback.
 """
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 import urllib.error
@@ -32,6 +40,21 @@ KNOWN_FRONT = ["Brave Browser", "Google Chrome", "Microsoft Edge", "Arc", "Chrom
 DANGER = re.compile(r"\b(delete|remove|erase|trash|destroy|deactivate|close (my )?account|cancel (my )?(subscription|plan|membership)|clear all|empty (the )?(trash|bin))\b", re.I)
 NOT_ON = ("Browser control is off or not connected. Open Jarvis Settings > Browser, turn it on and tap 'Open browser for Jarvis'. "
           "For now use the AppleScript fallback tools page_text and browser_js.")
+BLOCKED_136 = ("Chrome and Brave 136 and later ignore --remote-debugging-port when the data folder is your everyday one, on "
+               "purpose, so debug sessions cannot reach your cookies (developer.chrome.com/blog/remote-debugging-port).")
+
+# Profile folders a copy leaves out: caches and bulk that would only make the copy big and slow, never more useful.
+SKIP_DIRS = {"Cache", "Code Cache", "GPUCache", "GrShaderCache", "ShaderCache", "GraphiteDawnCache", "DawnCache",
+             "DawnGraphiteCache", "DawnWebGPUCache", "Service Worker", "CacheStorage", "ScriptCache", "Media Cache",
+             "blob_storage", "File System", "Sessions", "Session Storage", "Crashpad", "BrowserMetrics", "Safe Browsing",
+             "OptimizationHints", "segmentation_platform", "component_crx_cache", "extensions_crx_cache", "Extensions",
+             "Extension Rules", "Extension Scripts", "Extension State", "Sync App Settings", "Sync Data", "GCM Store",
+             "BudgetDatabase", "AutofillStrikeDatabase", "Feature Engagement Tracker", "PersistentOriginTrials",
+             "Shared Dictionary", "Storage", "Platform Notifications", "WebStorage"}
+SKIP_FILES = {"SingletonLock", "SingletonCookie", "SingletonSocket", "lockfile", "History", "Favicons", "Top Sites",
+              "Visited Links", "Current Session", "Current Tabs", "Last Session", "Last Tabs", "QuotaManager-journal"}
+MAX_FILE = 200 * 1024 * 1024
+MAX_TOTAL = 1500 * 1024 * 1024
 
 LIST_JS = r"""(() => {
   const sel = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[role=switch],[role=option],[contenteditable=""],[contenteditable=true],[onclick]';
@@ -105,9 +128,207 @@ def listening_loopback_only() -> bool:
     return all(n.startswith(("127.0.0.1:", "[::1]:", "localhost:")) for n in names if n)
 
 
+# ---------- profiles ----------
+
+def _slug(s: str) -> str:
+    return re.sub(r"\W+", "-", (s or "").strip().lower()).strip("-") or "default"
+
+
+def _local_state(app: str) -> dict:
+    """A browser's own Local State file: it lists every profile with its display name and account."""
+    try:
+        with open(os.path.join(APPS[app]["data"], "Local State")) as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def profiles(app: str = "") -> list:
+    """Every profile Jarvis can see in the installed browsers, from each browser's Local State."""
+    out = []
+    for name in ([app] if app else list(APPS)):
+        if name not in APPS or not os.path.exists(APPS[name]["exe"]):
+            continue
+        state = _local_state(name)
+        prof = state.get("profile") or {}
+        cache = prof.get("info_cache") or {}
+        last = prof.get("last_used") or ""
+        for d, info in cache.items():
+            if not isinstance(info, dict):
+                continue
+            out.append({"app": name, "dir": d, "name": (info.get("name") or d).strip(),
+                        "user_name": (info.get("user_name") or "").strip(), "last_used": d == last})
+    out.sort(key=lambda p: (not p["last_used"], p["app"], p["dir"]))
+    return out
+
+
+def find_profile(name: str = "", app: str = ""):
+    """The profile whose display name matches, in `app` first and then in any other browser."""
+    want = (name or "").strip().lower()
+    if not want:
+        return None
+    seen = profiles(app)
+    for group in (seen, [p for p in profiles() if p not in seen]):
+        for p in group:
+            if p["name"].strip().lower() == want:
+                return p
+        for p in group:
+            if want in p["name"].lower():
+                return p
+    return None
+
+
+def _copy_dir(app: str, profile_dir: str) -> str:
+    return os.path.join(settings.DIR, "browser-profile", "copy-" + _slug(app) + "-" + _slug(profile_dir))
+
+
+def resolve() -> dict:
+    """What Settings > Browser points at right now: which browser, which profile, which data folder."""
+    cfg = settings.load()
+    mode = (cfg.get("browser_profile") or "jarvis").strip().lower()
+    if mode == "mine":                       # settings written before 0.6.6
+        mode = "real"
+        cfg = dict(cfg, browser_profile_mode="direct")
+    if mode == "jarvis":
+        app = (cfg.get("browser_app") or "Brave Browser")
+        info = APPS.get(app) or APPS["Brave Browser"]
+        return {"ok": True, "mode": "jarvis", "how": "jarvis", "app": app, "name": "Jarvis profile", "dir": "",
+                "data_dir": os.path.join(settings.DIR, "browser-profile", _slug(app)), "profile_dir": "",
+                "exe": info["exe"], "label": f"Jarvis profile ({app})"}
+    how = (cfg.get("browser_profile_mode") or "copy").strip().lower()
+    if how not in ("copy", "direct"):
+        how = "copy"
+    app = (cfg.get("browser_profile_app") or "").strip()
+    want_name = (cfg.get("browser_profile_name") or "Chiranjeevi").strip()
+    want_dir = (cfg.get("browser_profile_dir") or "").strip()
+    hit = None
+    if want_dir:
+        owner = app or (cfg.get("browser_app") or "Brave Browser")
+        hit = {"app": owner, "dir": want_dir, "name": want_name or want_dir, "user_name": ""}
+        for p in profiles(owner):
+            if p["dir"] == want_dir:
+                hit = p
+                break
+    else:
+        hit = find_profile(want_name, app or (cfg.get("browser_app") or ""))
+    if not hit:
+        seen = profiles()
+        listing = "; ".join(f'{p["app"]}: {p["name"]} ({p["dir"]})' for p in seen[:8]) or "none found"
+        return {"ok": False, "mode": "real", "how": how, "app": app, "name": want_name, "dir": want_dir,
+                "error": (f'No browser profile named "{want_name}" found. Jarvis can see: {listing}. Pick yours in Settings > '
+                          f'Browser; it will not use a different profile in the meantime.'),
+                "profiles": seen}
+    app = hit["app"]
+    info = APPS[app]
+    if how == "direct":
+        data, pdir = info["data"], hit["dir"]
+        label = f'{hit["name"]} profile, attached directly ({app})'
+    else:
+        data, pdir = _copy_dir(app, hit["dir"]), ""
+        label = f'{hit["name"]} profile, copy ({app})'
+    return {"ok": True, "mode": "real", "how": how, "app": app, "name": hit["name"], "dir": hit["dir"],
+            "data_dir": data, "profile_dir": pdir, "exe": info["exe"], "label": label}
+
+
+def copy_info(target: dict = None) -> dict:
+    t = target or resolve()
+    if t.get("how") != "copy" or not t.get("data_dir"):
+        return {"exists": False, "path": t.get("data_dir") or ""}
+    meta = settings.read_json(os.path.join(t["data_dir"], ".jarvis-copy.json"), {}) or {}
+    return {"exists": bool(meta), "path": t["data_dir"], "built_at": meta.get("built_at", ""),
+            "bytes": int(meta.get("bytes") or 0), "files": int(meta.get("files") or 0),
+            "source": meta.get("source_dir", ""), "name": meta.get("source_name") or t.get("name", "")}
+
+
+def command_line(target: dict = None) -> str:
+    t = target or resolve()
+    if not t.get("ok"):
+        return ""
+    parts = [f'"{t["exe"]}"', f"--remote-debugging-port={_port()}", f'--user-data-dir="{t["data_dir"]}"']
+    if t.get("profile_dir"):
+        parts.append(f'--profile-directory="{t["profile_dir"]}"')
+    return " ".join(parts)
+
+
+def _pids(app: str) -> list:
+    exe = APPS.get(app, {}).get("exe", "")
+    if not exe:
+        return []
+    try:
+        r = subprocess.run(["/usr/bin/pgrep", "-f", exe], capture_output=True, text=True, timeout=5)
+    except Exception:
+        return []
+    return [int(x) for x in r.stdout.split() if x.isdigit()]
+
+
+def _running(app: str) -> bool:
+    return bool(_pids(app))
+
+
+def _port_owner() -> dict:
+    """Which process is holding the debug port, and on which profile. {} when nothing is."""
+    port = _port()
+    try:
+        out = subprocess.run(["/bin/ps", "-axo", "pid=,command="], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return {}
+    for ln in out.splitlines():
+        if f"--remote-debugging-port={port}" not in ln:
+            continue
+        m = re.search(r"--user-data-dir=(?:\"([^\"]+)\"|(\S+))", ln)
+        d = re.search(r"--profile-directory=(?:\"([^\"]+)\"|(\S+))", ln)
+        return {"pid": ln.strip().split(None, 1)[0],
+                "user_data_dir": (m.group(1) or m.group(2)) if m else "",
+                "profile_dir": (d.group(1) or d.group(2)) if d else ""}
+    return {}
+
+
+def _same_target(owner: dict, t: dict) -> bool:
+    if not owner or not owner.get("user_data_dir") or not t.get("data_dir"):
+        return False
+    if os.path.realpath(owner["user_data_dir"]) != os.path.realpath(t["data_dir"]):
+        return False
+    want = (t.get("profile_dir") or "Default").strip() or "Default"
+    got = (owner.get("profile_dir") or "Default").strip() or "Default"
+    return got == want
+
+
+def _tail(path: str, n: int = 1500) -> str:
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - n))
+            return f.read().decode("utf-8", "replace")
+    except Exception:
+        return ""
+
+
+def _why(t: dict, rc, err: str) -> str:
+    """The plain reason the debug port did not open. Never a guess dressed up as success."""
+    app, name, how = t["app"], t["name"], t["how"]
+    low = (err or "").lower()
+    if "non-default" in low or "remote debugging" in low or "devtools" in low:
+        return (f"{app} refused the debug port on your real {name} profile. {BLOCKED_136} No Jarvis setting changes that. "
+                f'Use the copy instead: Settings > Browser, pick "{name}", set "How to use it" to "Drive a copy of it", tap '
+                f'"Copy my {name} profile", then "Open browser for Jarvis". The Jarvis profile still works too.')
+    if rc is not None:
+        last = err.strip().splitlines()[-1][:200] if err.strip() else ""
+        return (f"{app} started and exited (code {rc}) without opening the debug port" + (f": {last}" if last else "") +
+                f". If {app} is already open, quit it fully and tap again; otherwise run the command below by hand to see what it says.")
+    return (f"{app} is running but nothing answered on 127.0.0.1:{_port()} after 25 seconds. Another {app} window may be "
+            f"holding the profile. Quit {app} fully and tap again, or run the command below by hand.")
+
+
 def status() -> dict:
     cfg = settings.load()
-    st = {"enabled": enabled(), "app": cfg.get("browser_app"), "profile": cfg.get("browser_profile"), "port": _port(), "connected": False, "tabs": 0}
+    t = resolve()
+    st = {"enabled": enabled(), "app": t.get("app") or cfg.get("browser_app"), "profile": cfg.get("browser_profile"),
+          "how": t.get("how"), "port": _port(), "connected": False, "tabs": 0,
+          "target": {"label": t.get("label") or "", "app": t.get("app") or "", "dir": t.get("dir") or "",
+                     "name": t.get("name") or "", "how": t.get("how") or "", "data_dir": t.get("data_dir") or ""},
+          "label": t.get("label") or "", "error": t.get("error") or "",
+          "profiles": profiles(), "copy": copy_info(t), "command": command_line(t)}
     if connected():
         st["connected"] = True
         try:
@@ -117,80 +338,193 @@ def status() -> dict:
         except Exception:
             pass
         st["loopback_only"] = listening_loopback_only()
-    st["command"] = command_line()
+        owner = _port_owner()
+        st["port_owner"] = owner
+        st["matches_target"] = bool(t.get("ok")) and _same_target(owner, t)
     return st
 
 
-def command_line(app: str = "", profile: str = "") -> str:
-    cfg = settings.load()
-    app = app or cfg.get("browser_app") or "Brave Browser"
-    info = APPS.get(app, APPS["Brave Browser"])
-    data = _data_dir(app, profile or cfg.get("browser_profile"))
-    return f'"{info["exe"]}" --remote-debugging-port={_port()} --user-data-dir="{data}"'
-
-
-def _data_dir(app: str, profile: str) -> str:
-    if profile == "mine":
-        return APPS.get(app, APPS["Brave Browser"])["data"]
-    return os.path.join(settings.DIR, "browser-profile", re.sub(r"\W+", "-", app.lower()))
-
-
-def _running(app: str) -> bool:
-    exe = APPS.get(app, {}).get("exe", "")
-    if not exe:
-        return False
-    r = subprocess.run(["/usr/bin/pgrep", "-f", exe], capture_output=True, text=True)
-    return bool(r.stdout.strip())
-
-
-def launch(app: str = "", profile: str = "", quit_first: bool = False):
-    """Open the browser with the debug port on 127.0.0.1. Returns {ok, message}."""
-    cfg = settings.load()
-    app = app or cfg.get("browser_app") or "Brave Browser"
-    profile = profile or cfg.get("browser_profile") or "jarvis"
-    info = APPS.get(app)
-    if not info or not os.path.exists(info["exe"]):
-        return {"ok": False, "message": f"{app} is not installed in /Applications."}
+def launch(app: str = "", profile: str = "", quit_first: bool = False) -> dict:
+    """Open the browser with the debug port on 127.0.0.1, on the profile Settings points at. Returns {ok, message}."""
+    if not enabled():
+        return {"ok": False, "message": NOT_ON}
+    t = resolve()
+    if not t.get("ok"):
+        settings.log_action("browser", "launch refused: " + t["error"], "blocked")
+        return {"ok": False, "message": t["error"]}
+    label = t["label"]
     if connected():
-        return {"ok": True, "message": "The browser is already connected."}
-    data = _data_dir(app, profile)
-    if profile == "mine" and _running(app):
+        owner = _port_owner()
+        if _same_target(owner, t):
+            return {"ok": True, "message": f"Already connected to {label}."}
+        where = owner.get("user_data_dir") or "an unidentified browser"
+        return {"ok": False, "message": (f"Port {_port()} is already held by another browser ({where}), which is not {label}. "
+                                         f"Jarvis will not drive that one and will not pretend it did. Close it, or change the "
+                                         f"debug port in Settings, then tap again.")}
+    info = APPS.get(t["app"]) or {}
+    if not info or not os.path.exists(info.get("exe", "")):
+        return {"ok": False, "message": f'{t["app"]} is not installed in /Applications.'}
+    if t["how"] == "copy" and not copy_info(t)["exists"]:
+        return {"ok": False, "message": (f'The copy of your {t["name"]} profile has not been made yet. In Settings > Browser tap '
+                                         f'"Copy my {t["name"]} profile" once. Jarvis will not use a different profile instead.')}
+    if t["how"] == "direct" and _running(t["app"]):
         if not quit_first:
-            return {"ok": False, "message": f"{app} is already open. To use your everyday profile it must restart with the debug port. Quit it (Cmd-Q) and try again, or choose the Jarvis profile."}
-        macos._run(["osascript", "-e", f'tell application "{app}" to quit'], timeout=15)
-        time.sleep(3)
-    os.makedirs(data, exist_ok=True)
-    args = [info["exe"], f"--remote-debugging-port={_port()}", f"--user-data-dir={data}", "--no-first-run", "--no-default-browser-check"]
-    subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    for _ in range(40):
+            return {"ok": False, "message": (f'{t["app"]} is open. {t["name"]} can only get the debug port if the browser starts '
+                                             f'with it, so quit {t["app"]} first (Cmd-Q), then tap again. Jarvis only quits it when '
+                                             f'you tap the button that says it will.')}
+        settings.log_action("browser", f'quitting {t["app"]} so the debug port can attach to {t["name"]}', "ok")
+        macos._run(["osascript", "-e", f'tell application "{t["app"]}" to quit'], timeout=20)
+        for _ in range(25):
+            if not _running(t["app"]):
+                break
+            time.sleep(0.4)
+        if _running(t["app"]):
+            return {"ok": False, "message": (f'{t["app"]} did not quit (a save dialog or a stuck window can block it). Quit it '
+                                             f'yourself, then tap again. Jarvis will not force-quit it.')}
+    data = t["data_dir"]
+    if t["how"] != "direct":
+        os.makedirs(data, exist_ok=True)
+    args = [info["exe"], f"--remote-debugging-port={_port()}", f"--user-data-dir={data}"]
+    if t["profile_dir"]:
+        args.append(f"--profile-directory={t['profile_dir']}")
+    args += ["--no-first-run", "--no-default-browser-check"]
+    log = os.path.join(settings.DIR, "browser-launch.log")
+    try:
+        os.makedirs(settings.DIR, exist_ok=True)
+        errfh = open(log, "ab")
+    except Exception:
+        errfh = subprocess.DEVNULL
+    try:
+        proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=errfh, start_new_session=True)
+    finally:
+        try:
+            errfh.close()
+        except Exception:
+            pass
+    deadline = time.time() + 25
+    while time.time() < deadline:
         time.sleep(0.4)
         if connected():
-            settings.log_action("browser", f"{app} opened with the debug port on 127.0.0.1:{_port()} ({profile} profile)", "ok")
+            owner = _port_owner()
             ok_local = listening_loopback_only()
-            return {"ok": True, "message": "Connected." + ("" if ok_local else " WARNING: the debug port is not limited to this Mac. Close the browser."),
-                    "loopback_only": ok_local}
-    msg = f"{app} opened but the debug port {_port()} did not answer."
-    if profile == "mine":
-        msg += " This browser version ignores the debug port on your everyday profile. Choose the Jarvis profile instead."
-    return {"ok": False, "message": msg}
+            msg = f"Connected to {label}."
+            if owner and not _same_target(owner, t):
+                msg += f" Careful: the browser answering on the port is not {label}."
+            if not ok_local:
+                msg += " WARNING: the debug port is not limited to this Mac. Close the browser."
+            settings.log_action("browser", f"{label}: debug port open on 127.0.0.1:{_port()}", "ok")
+            return {"ok": True, "message": msg, "loopback_only": ok_local}
+        if proc.poll() is not None:
+            break
+    err = _tail(log)
+    rc = proc.poll()
+    settings.log_action("browser", f'{label}: debug port did not open ({t["how"]}): {err.strip()[-300:] or "no output"}', "failed")
+    return {"ok": False, "message": _why(t, rc, err), "command": command_line(t), "log": err[-600:]}
+
+
+def _copy_tree(src: str, dst: str) -> tuple:
+    files = 0
+    size = 0
+    for root, dirs, names in os.walk(src):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        rel = os.path.relpath(root, src)
+        out = dst if rel == "." else os.path.join(dst, rel)
+        try:
+            os.makedirs(out, exist_ok=True)
+        except Exception:
+            continue
+        for n in names:
+            if n in SKIP_FILES:
+                continue
+            sp = os.path.join(root, n)
+            try:
+                st = os.stat(sp)
+            except Exception:
+                continue
+            if not os.path.isfile(sp) or st.st_size > MAX_FILE or size + st.st_size > MAX_TOTAL:
+                continue
+            try:
+                shutil.copy2(sp, os.path.join(out, n))
+                files += 1
+                size += st.st_size
+            except Exception:
+                continue
+    return files, size
+
+
+def copy_profile(quit_first: bool = False) -> dict:
+    """Copy the selected real profile into a data folder Jarvis owns, so the debug port is allowed to drive it."""
+    t = resolve()
+    if not t.get("ok"):
+        return {"ok": False, "message": t["error"]}
+    if t.get("how") != "copy":
+        return {"ok": False, "message": ('Settings > Browser is set to attach to the real profile. Set "How to use it" to '
+                                         '"Drive a copy of it" first; Chrome and Brave refuse the debug port on the real one.')}
+    app, pdir, name = t["app"], t["dir"], t["name"]
+    src = os.path.join(APPS[app]["data"], pdir)
+    if not os.path.isdir(src):
+        return {"ok": False, "message": f'{app} profile folder "{pdir}" is not there ({src}). Pick the profile again in Settings.'}
+    if _running(app):
+        if not quit_first:
+            return {"ok": False, "message": (f"Quit {app} first: a copy taken while it is open can be incomplete, and its cookie "
+                                             f"database may be mid-write. Save your work, quit {app} (Cmd-Q), then tap again.")}
+        settings.log_action("browser", f"quitting {app} to copy the {name} profile", "ok")
+        macos._run(["osascript", "-e", f'tell application "{app}" to quit'], timeout=20)
+        for _ in range(25):
+            if not _running(app):
+                break
+            time.sleep(0.4)
+        if _running(app):
+            return {"ok": False, "message": f"{app} did not quit. Quit it yourself and tap again; Jarvis will not force-quit it."}
+    dst = t["data_dir"]
+    if os.path.isdir(dst):
+        shutil.rmtree(dst, ignore_errors=True)
+    os.makedirs(dst, exist_ok=True)
+    files, size = _copy_tree(src, os.path.join(dst, "Default"))
+    meta = {"source_app": app, "source_dir": pdir, "source_name": name, "built_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "bytes": size, "files": files}
+    settings.write_json(os.path.join(dst, ".jarvis-copy.json"), meta)
+    mb = size / (1024 * 1024)
+    settings.log_action("browser", f"copied {name} profile ({app}/{pdir}) to {dst}: {files} files, {mb:.0f} MB", "ok")
+    return {"ok": True, "files": files, "bytes": size, "path": dst,
+            "message": (f"Copied your {name} profile: {files} files, {mb:.0f} MB. Sign-in cookies, saved passwords and site "
+                        f'sessions came along; extensions and history did not. Tap "Open browser for Jarvis" to use it, and run '
+                        f"the copy again whenever you sign in to something new.")}
+
+
+def delete_copy() -> dict:
+    t = resolve()
+    if not t.get("ok") or t.get("how") != "copy":
+        return {"ok": False, "message": "There is no copy to delete."}
+    dst = t["data_dir"]
+    if not os.path.isdir(dst):
+        return {"ok": True, "message": "There was no copy."}
+    shutil.rmtree(dst, ignore_errors=True)
+    settings.log_action("browser", f"deleted the copy of the {t['name']} profile at {dst}", "ok")
+    return {"ok": True, "message": f"Deleted the copy of your {t['name']} profile. Your real profile was not touched."}
 
 
 def ensure() -> str:
-    """'' when connected, else a plain error. Opens the Jarvis-profile browser by itself when allowed."""
+    """'' when connected to the right profile, else a plain error. Opens the browser by itself only when that is safe."""
     if not enabled():
         return NOT_ON
+    t = resolve()
     if connected():
+        if t.get("ok") and not _same_target(_port_owner(), t):
+            return (f'The browser on the debug port is not {t["label"]}, and Jarvis will not drive the wrong profile. Open '
+                    f'Settings > Browser and tap "Open browser for Jarvis".')
         return ""
-    cfg = settings.load()
-    if cfg.get("browser_profile", "jarvis") == "jarvis":
+    if not t.get("ok"):
+        return t["error"] + " " + NOT_ON
+    if t["how"] in ("jarvis", "copy") and (t["how"] == "jarvis" or copy_info(t)["exists"]):
         r = launch()
-        if r.get("ok"):
-            return ""
-        return r["message"] + " " + NOT_ON
-    return "The browser is not open with the debug port. Open Jarvis Settings > Browser and tap 'Open browser for Jarvis'."
+        return "" if r.get("ok") else r["message"] + " " + NOT_ON
+    return (f'{t["label"]} is not open with the debug port. Open Jarvis Settings > Browser and tap "Open browser for Jarvis"'
+            + (f' (it has to quit {t["app"]} first).' if t["how"] == "direct" else "."))
 
 
 # ---------- CDP ----------
+
 
 def _pages() -> list:
     out = _http("/json/list")
