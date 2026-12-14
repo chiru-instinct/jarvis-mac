@@ -15,7 +15,7 @@ sys.modules.setdefault("google.genai", types.ModuleType("google.genai"))
 from jarvis_mac import brain, browser, macos, session, settings, state  # noqa: E402
 
 REAL = {"load": settings.load, "get_key": settings.get_key, "log_action": settings.log_action,
-        "run_tool": macos.run_tool, "post": brain._post}
+        "run_tool": macos.run_tool, "post": brain._post, "ensure": browser.ensure}
 
 
 def call(name, args=None, cid="c1"):
@@ -47,6 +47,7 @@ class T(unittest.TestCase):
         settings.log_action = REAL["log_action"]
         macos.run_tool = REAL["run_tool"]
         brain._post = REAL["post"]
+        browser.ensure = REAL["ensure"]
         session.clear()
 
     # ---- the record itself ----
