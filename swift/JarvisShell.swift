@@ -74,7 +74,7 @@ final class Shell: NSObject, NSApplicationDelegate {
     // ----- menu bar -----
     func buildStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.title = "◎"
+        item.button?.title = "◎J"   // distinct from the Python app's item, which shows ◎ plus its status
         let menu = NSMenu()
         let openItem = NSMenuItem(title: "Open card", action: #selector(showCard), keyEquivalent: "o")
         openItem.target = self
