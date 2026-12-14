@@ -1,27 +1,39 @@
 // swift/JarvisShell.swift
-// Piece 1 of the native Jarvis shell: a menu-bar item and the card, talking to the Python engine
-// over loopback. The Python app keeps the tools, Gemini Live, the DeepSeek loop, memory, safety and
-// the phone page; this file only draws the menu bar and the card.
+// The native Jarvis shell. It replaces only the UI: the Python app keeps the tools, Gemini Live, the
+// DeepSeek loop, memory, background tasks, safety rules and the phone page, and this shell talks to
+// it on 127.0.0.1 (the port comes from ~/.jarvis-mac/settings.json, default 8765).
 //
-// Build with swift/build.sh. Uncompiled on the side that wrote it: plain AppKit only, and the panel
-// uses exactly the API shape the probe (probe/PanelProbe.swift) proved on macOS 27: a borderless
-// NSPanel subclass whose canBecomeKey returns true, makeKeyAndOrderFront + activate, then
-// makeFirstResponder on the text field.
+// Piece 1: menu-bar item, card, text box, Enter sends, reply shown.
+// Piece 2: the card follows the engine while it works (phase, live step list), shows the Yes/No row
+// when a delete-style action needs your OK, and shows the final answer even when the request takes
+// longer than one request cycle.
+//
+// Build with swift/build.sh. Uncompiled on the side that wrote it: plain AppKit, and the panel is the
+// API shape probe/PanelProbe.swift proved on macOS 27 (borderless NSPanel subclass, canBecomeKey
+// true, makeKeyAndOrderFront + activate, then makeFirstResponder on the text field).
 
 import AppKit
 import Foundation
 
-let API_BASE = "http://127.0.0.1:8765"
-
-func tokenPath() -> String {
-    return (NSHomeDirectory() as NSString).appendingPathComponent(".jarvis-mac/token")
+func homePath(_ name: String) -> String {
+    return (NSHomeDirectory() as NSString).appendingPathComponent(".jarvis-mac/" + name)
 }
 
 func readToken() -> String {
-    if let t = try? String(contentsOfFile: tokenPath(), encoding: .utf8) {
+    if let t = try? String(contentsOfFile: homePath("token"), encoding: .utf8) {
         return t.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     return ""
+}
+
+func engineBase() -> String {
+    if let d = try? Data(contentsOf: URL(fileURLWithPath: homePath("settings.json"))),
+       let any = try? JSONSerialization.jsonObject(with: d),
+       let obj = any as? [String: Any],
+       let port = obj["remote_port"] as? Int, port > 0 {
+        return "http://127.0.0.1:" + String(port)
+    }
+    return "http://127.0.0.1:8765"
 }
 
 final class CardPanel: NSPanel {
@@ -35,12 +47,28 @@ final class Shell: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem?
     var panel: CardPanel?
     var field: NSTextField?
-    var reply: NSTextField?
+    var titleLabel: NSTextField?
+    var replyLabel: NSTextField?
+    var stepsLabel: NSTextField?
+    var confirmLabel: NSTextField?
+    var yesButton: NSButton?
+    var noButton: NSButton?
     var monitor: Any?
+    var pollTimer: Timer?
+
+    var confirmID: String = ""
+    var inFlight: Bool = false
+    var shownReply: String = ""
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildStatusItem()
         buildCard()
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in
+            self?.poll()
+        }
+        if let t = pollTimer {
+            RunLoop.main.add(t, forMode: .common)
+        }
     }
 
     // ----- menu bar -----
@@ -61,7 +89,7 @@ final class Shell: NSObject, NSApplicationDelegate {
 
     // ----- the card -----
     func buildCard() {
-        let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 196),
+        let p = CardPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 344),
                           styleMask: [.borderless], backing: .buffered, defer: false)
         p.isFloatingPanel = true
         p.level = .floating
@@ -72,28 +100,57 @@ final class Shell: NSObject, NSApplicationDelegate {
         p.isOpaque = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
 
-        let bg = NSView(frame: NSRect(x: 0, y: 0, width: 460, height: 196))
+        let bg = NSView(frame: NSRect(x: 0, y: 0, width: 460, height: 344))
         p.contentView = bg
 
         let title = NSTextField(labelWithString: "Jarvis")
-        title.frame = NSRect(x: 18, y: 162, width: 260, height: 18)
+        title.frame = NSRect(x: 18, y: 312, width: 360, height: 18)
         title.font = NSFont.boldSystemFont(ofSize: 13)
         title.textColor = NSColor.white
         bg.addSubview(title)
 
         let close = NSButton(title: "✕", target: self, action: #selector(hideCard))
-        close.frame = NSRect(x: 418, y: 158, width: 26, height: 22)
+        close.frame = NSRect(x: 418, y: 308, width: 26, height: 22)
         close.isBordered = false
         close.contentTintColor = NSColor(calibratedWhite: 0.7, alpha: 1)
         bg.addSubview(close)
 
-        let r = NSTextField(wrappingLabelWithString: "Type a request and press Enter.")
-        r.frame = NSRect(x: 18, y: 96, width: 424, height: 58)
-        r.font = NSFont.systemFont(ofSize: 12)
-        r.textColor = NSColor(calibratedWhite: 0.85, alpha: 1)
-        bg.addSubview(r)
+        let reply = NSTextField(wrappingLabelWithString: "Type a request and press Enter.")
+        reply.frame = NSRect(x: 18, y: 248, width: 424, height: 56)
+        reply.font = NSFont.systemFont(ofSize: 12)
+        reply.textColor = NSColor(calibratedWhite: 0.88, alpha: 1)
+        reply.maximumNumberOfLines = 3
+        reply.lineBreakMode = .byWordWrapping
+        bg.addSubview(reply)
 
-        let f = NSTextField(frame: NSRect(x: 18, y: 58, width: 424, height: 26))
+        let steps = NSTextField(wrappingLabelWithString: "")
+        steps.frame = NSRect(x: 18, y: 138, width: 424, height: 100)
+        steps.font = NSFont.monospacedSystemFont(ofSize: 10.5, weight: .regular)
+        steps.textColor = NSColor(calibratedRed: 0.5, green: 0.85, blue: 1.0, alpha: 1)
+        steps.maximumNumberOfLines = 7
+        steps.lineBreakMode = .byWordWrapping
+        bg.addSubview(steps)
+
+        let clabel = NSTextField(labelWithString: "")
+        clabel.frame = NSRect(x: 18, y: 108, width: 424, height: 18)
+        clabel.font = NSFont.systemFont(ofSize: 12)
+        clabel.textColor = NSColor(calibratedRed: 1.0, green: 0.62, blue: 0.04, alpha: 1)
+        clabel.isHidden = true
+        bg.addSubview(clabel)
+
+        let yes = NSButton(title: "Yes, do it", target: self, action: #selector(answerYes))
+        yes.frame = NSRect(x: 18, y: 76, width: 100, height: 26)
+        yes.bezelStyle = .rounded
+        yes.isHidden = true
+        bg.addSubview(yes)
+
+        let no = NSButton(title: "No", target: self, action: #selector(answerNo))
+        no.frame = NSRect(x: 126, y: 76, width: 72, height: 26)
+        no.bezelStyle = .rounded
+        no.isHidden = true
+        bg.addSubview(no)
+
+        let f = NSTextField(frame: NSRect(x: 18, y: 42, width: 424, height: 26))
         f.isEditable = true
         f.isBordered = true
         f.bezelStyle = .roundedBezel
@@ -104,14 +161,19 @@ final class Shell: NSObject, NSApplicationDelegate {
         bg.addSubview(f)
 
         let hint = NSTextField(labelWithString: "Enter sends · Esc hides · drag the card to move it")
-        hint.frame = NSRect(x: 18, y: 28, width: 424, height: 16)
+        hint.frame = NSRect(x: 18, y: 16, width: 424, height: 16)
         hint.font = NSFont.systemFont(ofSize: 10)
         hint.textColor = NSColor(calibratedWhite: 0.55, alpha: 1)
         bg.addSubview(hint)
 
         panel = p
         field = f
-        reply = r
+        titleLabel = title
+        replyLabel = reply
+        stepsLabel = steps
+        confirmLabel = clabel
+        yesButton = yes
+        noButton = no
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self else { return event }
             if event.keyCode == 53 && self.panel?.isKeyWindow == true {
@@ -132,6 +194,7 @@ final class Shell: NSObject, NSApplicationDelegate {
         if let f = field {
             _ = p.makeFirstResponder(f)
         }
+        poll()
     }
 
     @objc func hideCard() {
@@ -142,48 +205,140 @@ final class Shell: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
-    // ----- one request, one reply -----
+    // ----- sending a request -----
     @objc func send() {
         guard let f = field else { return }
         let text = f.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty { return }
-        f.stringValue = ""
         let tok = readToken()
         if tok.isEmpty {
-            reply?.stringValue = "No token yet at ~/.jarvis-mac/token. Start Jarvis once, then send this again."
+            replyLabel?.stringValue = "No token yet at ~/.jarvis-mac/token. Start Jarvis once, then send this again."
             return
         }
-        guard let url = URL(string: API_BASE + "/api/command") else { return }
+        guard let url = URL(string: engineBase() + "/api/command") else { return }
+        f.stringValue = ""
+        inFlight = true
+        shownReply = ""
+        replyLabel?.stringValue = "Working…"
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.timeoutInterval = 40
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer " + tok, forHTTPHeaderField: "Authorization")
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["text": text])
-        reply?.stringValue = "Working…"
         URLSession.shared.dataTask(with: req) { [weak self] data, _, err in
-            var out = ""
-            if let e = err {
-                out = "Jarvis is not answering on 127.0.0.1:8765 (" + e.localizedDescription + "). Start Jarvis, then try again."
-            } else if let d = data,
-                      let any = try? JSONSerialization.jsonObject(with: d),
-                      let obj = any as? [String: Any] {
-                if let said = obj["said"] as? String, !said.isEmpty {
-                    out = said
-                } else if let status = obj["status"] as? String {
-                    out = status
-                } else {
-                    out = "No reply."
-                }
-            } else if let d = data, let s = String(data: d, encoding: .utf8) {
-                out = s
-            } else {
-                out = "No reply."
-            }
             DispatchQueue.main.async {
-                self?.reply?.stringValue = out
+                guard let self = self else { return }
+                self.inFlight = false
+                if let e = err {
+                    self.show("Jarvis is not answering on " + engineBase() + " (" + e.localizedDescription + "). Start Jarvis, then try again.")
+                    return
+                }
+                if let d = data,
+                   let any = try? JSONSerialization.jsonObject(with: d),
+                   let obj = any as? [String: Any],
+                   let said = obj["said"] as? String, !said.isEmpty {
+                    self.show(said)
+                } else {
+                    self.show("No reply.")
+                }
             }
         }.resume()
+    }
+
+    func show(_ text: String) {
+        shownReply = text
+        replyLabel?.stringValue = text
+    }
+
+    // ----- answering a confirmation from the card -----
+    @objc func answerYes() {
+        answer(true)
+    }
+
+    @objc func answerNo() {
+        answer(false)
+    }
+
+    func answer(_ yes: Bool) {
+        let cid = confirmID
+        if cid.isEmpty { return }
+        confirmID = ""
+        hideConfirmRow()
+        guard let url = URL(string: engineBase() + "/api/confirm") else { return }
+        let tok = readToken()
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 15
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer " + tok, forHTTPHeaderField: "Authorization")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["id": cid, "yes": yes])
+        URLSession.shared.dataTask(with: req) { _, _, _ in }.resume()
+        if let f = field, let p = panel {
+            _ = p.makeFirstResponder(f)
+        }
+    }
+
+    func hideConfirmRow() {
+        confirmLabel?.isHidden = true
+        yesButton?.isHidden = true
+        noButton?.isHidden = true
+    }
+
+    // ----- following the engine while it works -----
+    func poll() {
+        guard let p = panel, p.isVisible else { return }
+        let tok = readToken()
+        if tok.isEmpty { return }
+        guard let url = URL(string: engineBase() + "/api/status") else { return }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 8
+        req.setValue("Bearer " + tok, forHTTPHeaderField: "Authorization")
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+            guard let d = data,
+                  let any = try? JSONSerialization.jsonObject(with: d),
+                  let obj = any as? [String: Any] else { return }
+            DispatchQueue.main.async {
+                self?.applyStatus(obj)
+            }
+        }.resume()
+    }
+
+    func applyStatus(_ obj: [String: Any]) {
+        let phase = (obj["phase"] as? String) ?? "idle"
+        titleLabel?.stringValue = "Jarvis · " + phase
+
+        var lines: [String] = []
+        if let prog = obj["progress"] as? String, !prog.isEmpty {
+            lines.append(prog)
+        }
+        if let steps = obj["steps"] as? [[String: Any]] {
+            for s in steps.suffix(4) {
+                let text = (s["text"] as? String) ?? ""
+                let st = (s["status"] as? String) ?? ""
+                let mark = st == "done" ? "✓" : (st == "fail" ? "✕" : "•")
+                lines.append(mark + " " + text)
+            }
+        }
+        stepsLabel?.stringValue = lines.joined(separator: "\n")
+
+        if let c = obj["confirm"] as? [String: Any], let cid = c["id"] as? String {
+            confirmID = cid
+            confirmLabel?.stringValue = "Needs your OK: " + ((c["title"] as? String) ?? "confirm")
+            confirmLabel?.isHidden = false
+            yesButton?.isHidden = false
+            noButton?.isHidden = false
+        } else if !confirmID.isEmpty {
+            confirmID = ""
+            hideConfirmRow()
+        }
+
+        if !inFlight, let said = obj["jarvis"] as? String, !said.isEmpty, said != shownReply {
+            show(said)
+        }
+        if let e = obj["error"] as? String, !e.isEmpty, !inFlight {
+            replyLabel?.stringValue = e
+        }
     }
 }
 
