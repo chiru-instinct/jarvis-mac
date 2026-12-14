@@ -8,11 +8,13 @@ Your whole Mac, one sentence away. A menu-bar voice assistant: hold **⌃ ⌥ Sp
 
 Inspired by **atticus-mac** by SaarthurR (MIT). This is a from-scratch Python app. No code is copied; the product ideas (menu-bar app, hold-to-talk shortcut, window arrangement, learned shortcuts, routines, ask-before-destructive, hard safety blocks) are credited to it.
 
-> Status: version 0.6.7. It was written without a Mac to test on, so expect small bugs on first run. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and what comes next.
+> Status: version 0.6.8. It was written without a Mac to test on, so expect small bugs on first run. See [docs/ROADMAP.md](docs/ROADMAP.md) for what is done and what comes next.
 >
 > 0.6.4: the task loop no longer stops because a task took many steps. It keeps working until the request is done, and only stops early for a real reason (a safety block, you saying no, the same action failing twice, or a fact only you have). The card shows a running step count while it works.
 >
 > 0.6.6: browser control now drives your own profile (Chiranjeevi) instead of the separate Jarvis profile: a one-tap copy of it, since Chrome and Brave 136+ refuse the debug port on the everyday folder. When it cannot attach, it says exactly why instead of pretending or switching profiles.
+>
+> 0.6.8: one downloadable app. `bash package/make_dmg.sh` builds Jarvis.app with the Python engine frozen inside it (no Python needed on the other Mac) and wraps it in a DMG with an Applications shortcut and a first-launch note. Unsigned, so the first launch is right-click > Open once; Apple Silicon, macOS 13+.
 >
 > 0.6.7: Jarvis now remembers the session. It keeps the last commands and what each one acted on (app, page, video), so "make it full screen" after opening a video means the video, not the browser window. A new `browser_video` tool full-screens, pauses or plays the video itself. The status endpoint also carries what the native card draws (phase, live steps, step counter, the last answer), and the Swift shell in `swift/` gets piece 2: live steps, a Yes/No row for a delete, and the port read from settings.
 >
