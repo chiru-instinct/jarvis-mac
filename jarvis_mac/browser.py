@@ -782,6 +782,79 @@ def browser_eval(js: str, tab: str = ""):
         s.close()
 
 
+VIDEO_JS = """(() => {
+  const v = document.querySelector('video');
+  if (!v) return JSON.stringify({error: 'no video on this page'});
+  return JSON.stringify({title: v.title || document.title || '', playing: !v.paused && !v.ended,
+    src: (v.currentSrc || v.src || '').slice(0, 160), fullscreen: !!document.fullscreenElement,
+    w: v.videoWidth || 0, h: v.videoHeight || 0});
+})()"""
+
+VIDEO_FS_JS = """(() => {
+  const v = document.querySelector('video');
+  if (!v) return JSON.stringify({error: 'no video on this page'});
+  if (document.fullscreenElement) return JSON.stringify({fullscreen: true, how: 'already full screen', title: v.title || document.title || ''});
+  let how = '';
+  try {
+    if (v.requestFullscreen) { v.requestFullscreen(); how = 'video.requestFullscreen'; }
+    else if (v.webkitEnterFullscreen) { v.webkitEnterFullscreen(); how = 'video.webkitEnterFullscreen'; }
+  } catch (e) { how = 'the video refused full screen: ' + ((e && e.message) ? e.message : e); }
+  if (!document.fullscreenElement) {
+    const b = document.querySelector('.ytp-fullscreen-button, button[aria-label*="ull screen"], button[title*="ull screen"]');
+    if (b) { b.click(); how = (how ? how + ' then ' : '') + 'the page fullscreen button'; }
+  }
+  return JSON.stringify({fullscreen: !!document.fullscreenElement, how: how, title: v.title || document.title || ''});
+})()"""
+
+VIDEO_PLAY_JS = """(() => { const v = document.querySelector('video');
+  if (!v) return JSON.stringify({error: 'no video on this page'});
+  const p = v.play(); if (p && p.catch) p.catch(function () {});
+  return JSON.stringify({playing: true, title: v.title || document.title || ''}); })()"""
+
+VIDEO_PAUSE_JS = """(() => { const v = document.querySelector('video');
+  if (!v) return JSON.stringify({error: 'no video on this page'});
+  v.pause();
+  return JSON.stringify({playing: false, title: v.title || document.title || ''}); })()"""
+
+VIDEO_EXIT_JS = """(() => { if (document.fullscreenElement && document.exitFullscreen) { document.exitFullscreen(); }
+  return JSON.stringify({fullscreen: false}); })()"""
+
+
+def browser_video(action: str = "info", tab: str = ""):
+    """The video on the page, and full screen that goes to the video rather than the browser window."""
+    e = ensure()
+    if e:
+        return {"error": e}
+    a = (action or "info").strip().lower().replace("-", "_").replace(" ", "_")
+    s = _open(tab)
+    try:
+        if a in ("", "info", "status"):
+            raw = s.eval(VIDEO_JS)
+        elif a in ("play", "resume"):
+            raw = s.eval(VIDEO_PLAY_JS)
+        elif a in ("pause", "stop"):
+            raw = s.eval(VIDEO_PAUSE_JS)
+        elif a in ("fullscreen", "full_screen", "full", "maximise", "maximize"):
+            s.eval(VIDEO_FS_JS)
+            time.sleep(0.7)
+            raw = s.eval(VIDEO_JS)
+        elif a in ("exit_fullscreen", "exit", "windowed", "restore"):
+            raw = s.eval(VIDEO_EXIT_JS)
+        else:
+            return {"error": "unknown action '" + a + "'. Use info, play, pause, fullscreen or exit_fullscreen."}
+        try:
+            out = json.loads(raw) if isinstance(raw, str) else (raw or {})
+        except Exception:
+            out = {"result": str(raw)[:200]}
+        if isinstance(out, dict) and out.get("error"):
+            return {"error": str(out["error"]) + ". Call browser_read to see what is on the page."}
+        if isinstance(out, dict):
+            out["action"] = a
+        return out
+    finally:
+        s.close()
+
+
 def P(**props):
     return macos.P(**props)
 
@@ -797,6 +870,7 @@ TOOLS = {
     "browser_click": (browser_click, "Click an element by its number from browser_read or by its visible text. Waits for the page to load.", P(target=S, tab=S, _req=["target"]), False),
     "browser_fill": (browser_fill, "Type into a field by its number or label/placeholder (replaces what is there). submit=true presses Enter. Also picks an option in a dropdown by text.", P(target=S, text=S, submit=B, tab=S, _req=["target", "text"]), False),
     "browser_wait": (browser_wait, "Wait for the page to finish loading, optionally until some text appears (max 60 seconds).", P(text=S, seconds=N, tab=S), False),
+    "browser_video": (browser_video, "The video on the page: info | play | pause | fullscreen | exit_fullscreen. Use this for 'full screen', 'pause', 'play' when a video is open (YouTube and the like): it full-screens the video itself, never the browser window.", P(action=S, tab=S), False),
     "browser_eval": (browser_eval, "Run JavaScript in a tab through the debug port and return the result.", P(js=S, tab=S, _req=["js"]), False),
 }
 macos.TOOLS.update(TOOLS)
