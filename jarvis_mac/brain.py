@@ -6,11 +6,13 @@ import time
 import urllib.error
 import urllib.request
 
-from . import browser, macos, memory, settings, state  # browser registers the browser_* tools on macos.TOOLS
+from . import browser, macos, memory, session, settings, state  # browser registers the browser_* tools on macos.TOOLS
 
 SYSTEM = """You are the hands of Jarvis, a voice assistant on the user's Mac. You receive one request and do it with tools.
 Rules:
 - Act, don't explain. Use the fewest tool calls. Check the result of each call before the next.
+- SESSION RULE: you are given the last commands of this session and what each one acted on. Words like "it", "that", "this one", "the same", "make it full screen", "pause it" mean the most recent target in that record, not the app window around it. Use the record; do not ask which one.
+- VIDEO RULE: if the record or the page you just opened is a video (YouTube and the like), "full screen", "pause", "play", "mute", "skip" are about the video. Use browser_video. Never send a window full-screen key for that, and never full-screen the browser window to fill the screen with a video.
 - KEEP GOING (mandatory): keep calling tools until the request is actually done. A long task is not a reason to stop, and never ask whether to continue or offer to do it in stages. You may only stop before the end for one of these four reasons, and your one sentence must say which: (1) a tool was blocked for safety, (2) an action needed the user's OK and they said no, (3) the same action failed twice with the same error, (4) you need a fact only the user has. "I stopped", "I took too many steps" and "tell me if you want me to continue" are never the right answer while the request can still be finished.
 - To control an app's buttons: ui_dump first, then ui_click by name (or click by coordinates). For keyboard actions use press_key.
 - To read what is on the screen, call ask_screen with a question. You cannot see images yourself.
@@ -165,6 +167,28 @@ def _trim(msgs: list):
             m["content"] = keep
 
 
+def _target(fn: str, args: dict, res) -> str:
+    """What this call acted on, in a few words, for the session record."""
+    if not isinstance(res, dict) or res.get("error"):
+        return ""
+    if fn == "open_app":
+        return "app " + str(args.get("name", ""))[:60]
+    if fn in ("open_url", "browser_open"):
+        u = str(res.get("url") or args.get("url") or "")
+        t = str(res.get("title") or "")
+        return ("page " + (t[:70] + " " if t else "") + u[:100]).strip()
+    if fn == "browser_read":
+        t = str(res.get("title") or "")
+        u = str(res.get("url") or "")
+        return ("page " + t[:80] + " (" + u[:100] + ")").strip() if (t or u) else ""
+    if fn == "browser_video":
+        bits = [str(res.get("title") or "")[:90], str(res.get("src") or "")[:80]]
+        return ("video " + " ".join(b for b in bits if b)).strip()
+    if fn in ("finder_context", "finder_reveal", "spotlight"):
+        return str(args.get("folder") or args.get("path") or args.get("query") or "")[:100]
+    return ""
+
+
 def _where(calls) -> str:
     """A short plain sentence about what it had already done, for a stop report."""
     if not calls:
@@ -213,10 +237,18 @@ def run_task(request: str, confirm_cb, cfg=None, max_steps=None, wall_clock=None
         mem = ""
     if mem:
         user_msg += "\n\n[What you remember about the user, saved on this Mac: " + mem[:1200] + "]"
+    try:
+        ctx = session.for_prompt()
+    except Exception:
+        ctx = ""
+    if ctx:
+        user_msg += ("\n\n[This session so far, oldest first. A follow-up like \"make it full screen\" or \"pause it\" "
+                     "refers to the newest target here:\n" + ctx + "]")
     msgs = [{"role": "system", "content": SYSTEM.format(today=time.strftime("%A %Y-%m-%d %H:%M"))},
             {"role": "user", "content": user_msg}]
     calls, acted, asked_confirm = [], [], [False]
     declined, last_fail, seen = [""], [None], {}
+    targets = []
 
     def cb(title, detail):
         asked_confirm[0] = True
@@ -281,6 +313,9 @@ def run_task(request: str, confirm_cb, cfg=None, max_steps=None, wall_clock=None
                 ok = not err
                 state.set_step(i, "done" if ok else "fail")
                 calls.append({"name": fn, "args": args})
+                tg = _target(fn, args, res)
+                if tg:
+                    targets.append(tg)
                 if ok and fn in macos.TOOLS and macos.TOOLS[fn][3]:
                     acted.append({"name": fn, "args": args})
                 text = json.dumps(res)
@@ -311,6 +346,11 @@ def run_task(request: str, confirm_cb, cfg=None, max_steps=None, wall_clock=None
                                     + " keeps giving the same result, so I stopped. " + _where(calls), calls, "going in circles")
     finally:
         state.update(progress="")
+        try:
+            if targets:
+                session.note(request, targets)
+        except Exception:
+            pass
 
 
 # ---------- routines (saved by name, replayed with no AI, each step still goes through safety) ----------
