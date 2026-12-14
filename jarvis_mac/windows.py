@@ -15,12 +15,23 @@ def _front_app() -> str:
         return ""
 
 
+def _window_cmd(kind: str, url: str) -> list:
+    """The command that starts a window child process.
+
+    In a packaged app (PyInstaller) sys.executable is the Jarvis engine itself, so it re-enters
+    package/engine_main.py with --window; running from a checkout it stays `python -m jarvis_mac.window`.
+    """
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--window", kind, url]
+    return [sys.executable, "-m", "jarvis_mac.window", kind, url]
+
+
 def _spawn(kind: str, url: str, restore_focus: bool):
     p = _procs.get(kind)
     if p and p.poll() is None:
         return
     prev = _front_app() if restore_focus else ""
-    _procs[kind] = subprocess.Popen([sys.executable, "-m", "jarvis_mac.window", kind, url])
+    _procs[kind] = subprocess.Popen(_window_cmd(kind, url))
     if prev and prev not in ("Jarvis", "Python", "python3"):
         def back():
             time.sleep(1.3)
