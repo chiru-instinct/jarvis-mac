@@ -101,6 +101,19 @@ class T(unittest.TestCase):
         finally:
             r.shutdown()
 
+
+    def test_status_carries_what_the_native_card_shows(self):
+        state.reset_turn()
+        state.update(phase="working", jarvis="", progress="Step 3 · 2 actions")
+        state.add_step("Open Finder", "done")
+        state.add_step("Run: ls ~/Downloads", "run")
+        j = json.loads(call(18765, "/api/status")[1])
+        self.assertEqual(j["phase"], "working")
+        self.assertEqual(j["progress"], "Step 3 · 2 actions")
+        self.assertEqual([s["text"] for s in j["steps"]], ["Open Finder", "Run: ls ~/Downloads"])
+        self.assertEqual(j["steps"][0]["status"], "done")
+        self.assertIn("jarvis", j)
+
     def test_auth(self):
         self.assertEqual(call(18765, "/api/status", tok="nope")[0], 403)
         self.assertEqual(call(18765, "/api/status")[0], 200)
