@@ -3,6 +3,18 @@
 ## Round 1 (this release, 0.1.0)
 Menu-bar app, hold-to-talk or toggle shortcut, Gemini Live voice with barge-in, DeepSeek brain with 28 Mac tools, overlay card with live steps, Settings window (keys in Keychain, permissions, voice, safety, routines, action log), window arrangement across displays, Spotlight file search, Calendar / Reminders / Notes, UI reading and clicking through Accessibility, screen look and screen watch (Gemini), instant no-AI commands, learned shortcuts, routines, ask-before-destructive with voice and click answers, hard safety blocks, background tasks, action log.
 
+## 0.6.7
+- /api/status now returns the live steps (last 12), the step counter line and the last answer, so a native card can follow a task instead of guessing. Nothing else on the endpoint changed.
+- Swift shell piece 2: the card shows the phase in its title, the step list and counter as the engine works, an amber Yes/No row when a delete-style action needs your OK, the final answer even when the request outlasts one request cycle, and reads the port from ~/.jarvis-mac/settings.json.
+- Still text only: the settings gear, the Talk/Live/Stop items and the arc reactor are the next pieces.
+
+## 0.6.7
+- Session context: every command now runs with the last few commands of this session and what each one acted on (app, page, video, folder). "It", "that", "the same one", "make it full screen" resolve to the newest target instead of whatever window is in front. Kept in memory, capped at 14 commands, never written to disk.
+- New tool browser_video: info, play, pause, fullscreen, exit_fullscreen. It full-screens the video element (falling back to the page's own fullscreen button), so a video fills the screen instead of the browser window. The prompt says to use it for video wording and never to send a window full-screen key.
+- /api/status returns the live steps (last 12), the step counter line and the last answer, so a native card can follow a task.
+- Swift shell piece 2: the card shows the phase in its title, the step list and counter as the engine works, an amber Yes/No row when a delete-style action needs your OK, the final answer even when the request outlasts one request cycle, and reads the port from ~/.jarvis-mac/settings.json.
+- Still text only in the shell: the settings gear, the Talk/Live/Stop items and the arc reactor are next.
+
 ## 0.6.6
 - Browser control uses your own browser profile instead of the separate Jarvis profile. Settings > Browser lists the profiles each installed browser reports in its Local State (display name, folder, account, last used) and drives the one you pick; Chiranjeevi is the default name it looks for.
 - Two ways to use a real profile: **copy** (default) copies the profile's cookies, saved passwords and site data into `~/.jarvis-mac/browser-profile/copy-<browser>-<profile>`, which the debug port is allowed to drive; **direct** attaches to the real data folder with `--profile-directory=<yours>`.
