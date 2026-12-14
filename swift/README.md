@@ -2,7 +2,9 @@
 
 The native Swift menu-bar shell for Jarvis. It replaces only the UI: the Python app keeps the tools, Gemini Live, the DeepSeek loop, memory, background tasks, safety rules and the phone page, and this shell talks to it on `127.0.0.1:8765`.
 
-**Piece 1, this one:** menu-bar item, the card, a text box, Enter sends a request, the reply shows in the card. Nothing else yet.
+**Piece 1:** menu-bar item, the card, a text box, Enter sends a request, the reply shows in the card.
+
+**Piece 2, this one:** the card follows the engine while it works (the phase in the title, the live step list and the step counter), shows a Yes/No row when a delete-style action needs your OK, shows the final answer even when the request runs longer than one request cycle, and reads the port from `~/.jarvis-mac/settings.json` instead of assuming 8765.
 
 ## What it needs
 
@@ -24,12 +26,13 @@ bash swift/build.sh    # the shell
 
 - A `◎` in the menu bar. Click it for **Open card** and **Quit Jarvis Shell**.
 - The card: a dark panel under the menu bar. Click the text box and type; Enter sends.
-- While it works the card says `Working…`, then the engine's one-line answer replaces it.
+- While it works the card says `Working…`, the title shows the phase (`Jarvis · working`), and the step list under it grows as the engine runs tools.
+- If an action needs your OK (trash, delete, overwrite), an amber line appears with **Yes, do it** and **No**. Answer there or on the Jarvis card of the Python app; either one releases the engine.
 - Drag the dark area to move the card. `✕` or Esc hides it. The menu bar item brings it back.
 - If the engine is not running, the card says it is not answering on `127.0.0.1:8765`.
 
 ## Limits of piece 1
 
-- The port is fixed at 8765 (Jarvis's default). If `remote_port` was changed in Settings, the shell will not find the engine yet.
-- No live step list, no Working spinner, no settings gear, no Talk/Live/Stop items: those are the next pieces.
-- The card has no arc reactor yet; it is a dark panel with a title.
+- No settings gear, no Talk/Live/Stop menu items yet, no arc reactor yet: those are the next pieces.
+- The card does not resize itself as the step list grows; it has room for four steps and the counter.
+- Voice still runs through the Python app; the shell is text only for now.
