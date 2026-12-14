@@ -456,6 +456,8 @@ class Remote:
                 if u.path == "/api/status":
                     s = state.get()
                     return self._send({"ok": True, "phase": s["phase"], "confirm": s["confirm"], "error": s["error"],
+                                       "you": s["you"], "jarvis": s["jarvis"],
+                                       "steps": s["steps"][-12:], "progress": s.get("progress", ""),
                                        "screen": bool(settings.load().get("remote_screen", True)),
                                        "jobs": list(outer.jobs)[:10], "version": _version()})
                 if u.path == "/api/screen.jpg":
