@@ -8,6 +8,10 @@
 // when a delete-style action needs your OK, and shows the final answer even when the request takes
 // longer than one request cycle.
 //
+// In the packaged app (package/build_app.sh) the Python engine lives inside this bundle at
+// Contents/Resources/engine/JarvisEngine, and this file starts and stops it. From a checkout the shell
+// only talks to a Jarvis the user started by hand.
+//
 // Build with swift/build.sh. Uncompiled on the side that wrote it: plain AppKit, and the panel is the
 // API shape probe/PanelProbe.swift proved on macOS 27 (borderless NSPanel subclass, canBecomeKey
 // true, makeKeyAndOrderFront + activate, then makeFirstResponder on the text field).
@@ -59,10 +63,13 @@ final class Shell: NSObject, NSApplicationDelegate {
     var confirmID: String = ""
     var inFlight: Bool = false
     var shownReply: String = ""
+    var engineProcess: Process?
+    var startingEngine: Bool = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
         buildStatusItem()
         buildCard()
+        startEngineIfNeeded()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in
             self?.poll()
         }
@@ -202,7 +209,66 @@ final class Shell: NSObject, NSApplicationDelegate {
     }
 
     @objc func quit() {
+        if let p = engineProcess, p.isRunning {
+            p.terminate()
+        }
         NSApp.terminate(nil)
+    }
+
+    // ----- the Python engine that lives inside this app bundle -----
+    func bundledEnginePath() -> String? {
+        guard let res = Bundle.main.resourceURL else { return nil }
+        let path = res.appendingPathComponent("engine/JarvisEngine").path
+        return FileManager.default.isExecutableFile(atPath: path) ? path : nil
+    }
+
+    func engineAnswers(_ done: @escaping (Bool) -> Void) {
+        guard let url = URL(string: engineBase() + "/api/status") else {
+            done(false)
+            return
+        }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 1.5
+        let tok = readToken()
+        if !tok.isEmpty {
+            req.setValue("Bearer " + tok, forHTTPHeaderField: "Authorization")
+        }
+        URLSession.shared.dataTask(with: req) { _, resp, _ in
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            done(code == 200 || code == 403)   // 403 means it is up but has not written its token yet
+        }.resume()
+    }
+
+    func startEngineIfNeeded() {
+        guard let path = bundledEnginePath() else { return }
+        engineAnswers { [weak self] up in
+            guard let self = self, !up else { return }
+            let dir = homePath("")
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            let log = homePath("engine.log")
+            if !FileManager.default.fileExists(atPath: log) {
+                FileManager.default.createFile(atPath: log, contents: nil)
+            }
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: path)
+            p.currentDirectoryURL = URL(fileURLWithPath: path).deletingLastPathComponent()
+            if let h = FileHandle(forWritingAtPath: log) {
+                p.standardOutput = h
+                p.standardError = h
+            }
+            do {
+                try p.run()
+                self.engineProcess = p
+                self.startingEngine = true
+                DispatchQueue.main.async {
+                    self.titleLabel?.stringValue = "Jarvis · starting"
+                    self.replyLabel?.stringValue = "Starting Jarvis… the first start takes a few seconds."
+                }
+            } catch {
+                self.titleLabel?.stringValue = "Jarvis · not running"
+                self.replyLabel?.stringValue = "Could not start the engine inside the app: " + error.localizedDescription
+            }
+        }
     }
 
     // ----- sending a request -----
@@ -289,7 +355,14 @@ final class Shell: NSObject, NSApplicationDelegate {
     func poll() {
         guard let p = panel, p.isVisible else { return }
         let tok = readToken()
-        if tok.isEmpty { return }
+        if tok.isEmpty {
+            titleLabel?.stringValue = startingEngine ? "Jarvis · starting" : "Jarvis · no token yet"
+            if shownReply.isEmpty {
+                replyLabel?.stringValue = startingEngine ? "Starting Jarvis…" : "Waiting for Jarvis to write ~/.jarvis-mac/token."
+            }
+            return
+        }
+        startingEngine = false
         guard let url = URL(string: engineBase() + "/api/status") else { return }
         var req = URLRequest(url: url)
         req.timeoutInterval = 8
